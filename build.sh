@@ -15,9 +15,8 @@ else
     echo "⚠️  Virtual environment not found. Creating one..."
     python3 -m venv venv
     source venv/bin/activate
-    pip install -r requirements.txt
-    pip install py2app jaraco.text
 fi
+pip install -r requirements.txt py2app jaraco.text
 
 # Build the app
 echo "📦 Running py2app..."

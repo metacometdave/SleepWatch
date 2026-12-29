@@ -86,14 +86,14 @@ After publishing:
 - [Other bug fix]
 
 ### Requirements
-- macOS 10.13 or later
+- macOS 11 or later (Launch at login needs macOS 13)
 - blueutil (install via: `brew install blueutil`)
 
 ## Installation
 
 Download `SleepWatch.zip`, unzip, and move to `/Applications`.
 
-For auto-start, use the built-in "Launch at Login" toggle in the menu.
+For auto-start, turn on Launch at login in Settings.
 ```
 
 ## Automation Ideas (Future)
