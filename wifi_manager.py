@@ -25,7 +25,7 @@ class WiFiManager:
     @staticmethod
     def _find_interface():
         lines = (run([NETWORKSETUP, '-listallhardwareports'], timeout=2) or '').splitlines()
-        for port, device in zip(lines, lines[1:]):
+        for port, device in zip(lines, lines[1:], strict=False):
             if port.strip() in ('Hardware Port: Wi-Fi', 'Hardware Port: AirPort'):
                 return device.partition(':')[2].strip() or None
         return None

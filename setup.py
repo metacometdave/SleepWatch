@@ -7,7 +7,7 @@ import sys
 from setuptools import setup
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from version import __version__  # noqa: E402
+from version import __version__
 
 OPTIONS = {
     'argv_emulation': False,

@@ -6,6 +6,7 @@ and reports how much battery each sleep used.
 This file is the macOS shell: menu bar icon, panel, and messages to and from
 ui/index.html. What happens on sleep and wake is in controller.py.
 """
+import fcntl
 import json
 import os
 import subprocess
@@ -31,7 +32,7 @@ from AppKit import (
 )
 from Foundation import NSURL, NSMakeRect, NSMakeSize, NSMinYEdge, NSObject, NSThread
 from PyObjCTools import AppHelper
-from WebKit import WKWebView, WKWebViewConfiguration
+from WebKit import WKWebsiteDataStore, WKWebView, WKWebViewConfiguration
 
 import login_item
 from bluetooth_manager import BluetoothManager
@@ -40,7 +41,7 @@ from controller import SleepController
 from sleep_report import SleepHistory, read_battery
 from sleep_watcher import SleepWatcher
 from update_checker import check_for_updates
-from version import GITHUB_REPO_URL, __version__
+from version import GITHUB_RELEASES_URL, __version__
 from wifi_manager import WiFiManager
 
 RESOURCES = os.environ.get('RESOURCEPATH') or os.path.dirname(os.path.abspath(__file__))
@@ -85,7 +86,7 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         self.history = SleepHistory()
         self.controller = SleepController(self.config, self.wifi, self.bluetooth, self.history)
         self.hardware = {'wifi': None, 'bluetooth': None, 'devices': [], 'battery': True}
-        self.update = {'status': 'idle', 'version': None, 'url': None}
+        self.update = {'status': 'idle', 'version': None}
         self.page_ready = False
 
         self.build_status_item()
@@ -144,6 +145,7 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
     def build_panel(self):
         frame = NSMakeRect(0, 0, *PANEL_SIZE)
         settings = WKWebViewConfiguration.alloc().init()
+        settings.setWebsiteDataStore_(WKWebsiteDataStore.nonPersistentDataStore())
         settings.userContentController().addScriptMessageHandler_name_(self, 'sleepwatch')
         self.web = WKWebView.alloc().initWithFrame_configuration_(frame, settings)
         self.web.setValue_forKey_(False, 'drawsBackground')  # show the panel's own material
@@ -239,12 +241,11 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         devices.sort(key=lambda d: (not d['connected'], d['name'].lower()))
         self.call_page('update', {
             'version': __version__,
-            'settings': {k: self.config.get(k) for k in SWITCHES + ('reconnect_mode',)},
+            'settings': {k: self.config.get(k) for k in (*SWITCHES, 'reconnect_mode')},
             'radios': {'wifi': self.hardware['wifi'], 'bluetooth': self.hardware['bluetooth']},
             'devices': devices,
             'battery': self.hardware['battery'],
             'bluetooth_ready': self.bluetooth.is_available(),
-            'brew': bool(self.bluetooth.brew_path()),
             'nights': self.history.recent(),
             'compare': self.history.compare(),
             'login': login_item.status(),
@@ -252,8 +253,18 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         })
 
     def userContentController_didReceiveScriptMessage_(self, controller, message):
-        body = message.body()
-        action, value = body['action'], body['value']
+        # Only our own page may give orders, not a frame or anything it might navigate to.
+        url = self.web.URL()
+        if not (message.frameInfo().isMainFrame() and url and url.isFileURL()):
+            return
+        try:
+            body = message.body()
+            self.handle_action(body['action'], body['value'])
+        except (KeyError, TypeError, IndexError) as e:
+            print(f'Ignored a malformed message from the panel: {e}')
+
+    @objc.python_method
+    def handle_action(self, action, value):
         if action == 'ready':
             self.page_ready = True
             self.push_state()
@@ -268,13 +279,11 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
             self.config.toggle_favorite(str(value))
         elif action == 'login':
             self.set_login(bool(value))
-        elif action == 'install':
-            self.install_blueutil()
         elif action == 'refresh':
             in_background(self.read_hardware)
         elif action == 'update':
             if self.update['status'] == 'available':
-                open_url(self.update['url'])
+                open_url(GITHUB_RELEASES_URL)
             else:
                 in_background(self.check_updates)
         elif action == 'hide':
@@ -299,32 +308,18 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         self.push_state()
 
     @objc.python_method
-    def install_blueutil(self):
-        brew = self.bluetooth.brew_path()
-        if not brew:
-            open_url('https://brew.sh')
-            return
-        script = DATA_DIR / 'install-blueutil.command'
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        script.write_text(
-            f'#!/bin/bash\n"{brew}" install blueutil && echo && '
-            'echo "Done. Go back to SleepWatch and choose Check again."\n')
-        script.chmod(0o755)
-        open_url(str(script))
-
-    @objc.python_method
-    def set_update(self, status, version=None, url=None):
-        self.update = {'status': status, 'version': version, 'url': url}
+    def set_update(self, status, version=None):
+        self.update = {'status': status, 'version': version}
         self.push_state()
 
     @objc.python_method
     def check_updates(self):
         AppHelper.callAfter(self.set_update, 'checking')
-        has_update, version, url = check_for_updates()
+        has_update, version = check_for_updates()
         if not version:
             AppHelper.callAfter(self.set_update, 'failed')
-        elif has_update and url.startswith(GITHUB_REPO_URL + '/'):
-            AppHelper.callAfter(self.set_update, 'available', version, url)
+        elif has_update:
+            AppHelper.callAfter(self.set_update, 'available', version)
         else:
             AppHelper.callAfter(self.set_update, 'current')
 
@@ -350,9 +345,27 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         NSApplication.sharedApplication().terminate_(None)
 
 
+def only_copy_running():
+    """Take a lock that lasts as long as the app does.
+
+    Two copies would each mistake the other's radio changes for the user's.
+    """
+    DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    handle = os.open(DATA_DIR / 'lock', os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(handle)
+        return False
+    return True
+
+
 def main():
     if '--show-icon' in sys.argv:
         Config().set('hide_icon', False)
+    if '--self-test' not in sys.argv and not only_copy_running():
+        print('SleepWatch is already running.')
+        return
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
     delegate = AppDelegate.alloc().init()

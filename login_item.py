@@ -28,11 +28,20 @@ def app_path():
     return None if '/AppTranslocation/' in path else path
 
 
+def agent_target():
+    """The app the LaunchAgent opens, or None. It goes stale if the app is moved."""
+    try:
+        with open(AGENT, 'rb') as f:
+            return plistlib.load(f)['ProgramArguments'][1]
+    except Exception:  # missing, unreadable or not ours
+        return None
+
+
 def status():
     """'on', 'off', 'approval' or 'unavailable'."""
     if not app_path():
         return 'unavailable'
-    if AGENT.exists():
+    if agent_target() == app_path():
         return 'on'
     if SMAppService is None:
         return 'off'
@@ -45,18 +54,19 @@ def set_enabled(on):
     path = app_path()
     if not path:
         return 'unavailable'
-    if SMAppService is None and on:
-        AGENT.parent.mkdir(parents=True, exist_ok=True)
-        with open(AGENT, 'wb') as f:
-            plistlib.dump({
-                'Label': 'com.sleepwatch.login',
-                'ProgramArguments': ['/usr/bin/open', path],
-                'RunAtLoad': True,
-            }, f)
-        return status()
-    # Also clears an agent left over from before a macOS upgrade.
-    if AGENT.exists():
-        AGENT.unlink()
+    try:
+        # Also clears an agent left over from before a macOS upgrade.
+        AGENT.unlink(missing_ok=True)
+        if SMAppService is None and on:
+            AGENT.parent.mkdir(parents=True, exist_ok=True)
+            with open(AGENT, 'xb') as f:
+                plistlib.dump({
+                    'Label': 'com.sleepwatch.login',
+                    'ProgramArguments': ['/usr/bin/open', path],
+                    'RunAtLoad': True,
+                }, f)
+    except OSError as e:  # some Macs have a LaunchAgents folder owned by root
+        print(f'Could not change the login item: {e}')
     if SMAppService is not None:
         service = SMAppService.mainAppService()
         if on:

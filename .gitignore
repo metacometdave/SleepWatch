@@ -49,3 +49,5 @@ config.json
 # Package files
 package-lock.json
 .build-venv/
+.coverage
+.ruff_cache/

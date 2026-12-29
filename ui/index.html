@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-C74k5oiwLXDvyY5i45KFv1GTWP2fTz511lHEvAYOAEg='; base-uri 'none'; form-action 'none'">
 <title>SleepWatch</title>
 <style>
 /* Must work back to Safari 13, the newest on macOS 10.13: no flex gap, no ?. or ??,
@@ -307,8 +307,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
 
   function renderDevices() {
     if (!state.bluetooth_ready) {
-      put('devices-body', `<h1>Bluetooth isn’t available</h1><p class="soft" style="margin:5px 0 0">SleepWatch couldn’t reach this Mac’s Bluetooth. If the Mac has it, installing blueutil, a free command-line tool, may help. Wi-Fi works either way.</p>
-        <button class="button" data-do="install" data-key="install">${state.brew ? 'Install blueutil' : 'Get Homebrew first'}</button>
+      put('devices-body', `<h1>Bluetooth isn’t available</h1><p class="soft" style="margin:5px 0 0">SleepWatch couldn’t reach this Mac’s Bluetooth. If the Mac has it, installing blueutil, a free command-line tool, may help: run <b>brew install blueutil</b> in Terminal. Wi-Fi works either way.</p>
         <button class="button" data-do="refresh" data-key="check">Check again</button>`);
       return;
     }

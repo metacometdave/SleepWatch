@@ -1,23 +1,43 @@
-name: Mac build
+name: Checks and Mac build
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Actions are pinned to exact commits, so a moved tag can't change what runs here.
 jobs:
-  build:
-    runs-on: macos-15
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover tests
+      - run: pipx run bandit -q -ll -r . -x ./tests
+      - name: Known vulnerabilities in dependencies
+        run: pipx run pip-audit --disable-pip --require-hashes -r requirements-build.txt
+
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install python.org Python (both chips, macOS 10.13 and later)
         run: |
-          curl -fsSLo python.pkg https://www.python.org/ftp/python/3.13.9/python-3.13.9-macos11.pkg
-          pkgutil --check-signature python.pkg
+          curl -fsSLo python.pkg --proto '=https' https://www.python.org/ftp/python/3.13.9/python-3.13.9-macos11.pkg
+          pkgutil --check-signature python.pkg | tee signature.txt
+          grep -q "Developer ID Installer: Python Software Foundation" signature.txt
           sudo installer -pkg python.pkg -target /
-      - run: python3 -m unittest discover tests
+      - run: /Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13 -m unittest discover tests
       - run: ./build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SleepWatch
           path: dist/SleepWatch.zip
@@ -31,8 +51,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: SleepWatch
       - run: ditto -x -k SleepWatch.zip .
+      - run: codesign --verify --deep --strict SleepWatch.app
       - run: ./SleepWatch.app/Contents/MacOS/SleepWatch --self-test

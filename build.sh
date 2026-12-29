@@ -27,7 +27,12 @@ echo "🔨 Building with $PYTHON"
 rm -rf build dist .build-venv
 "$PYTHON" -m venv .build-venv
 source .build-venv/bin/activate
-pip install -q -r requirements.txt py2app setuptools jaraco.text
+if [ "$1" = "--local" ]; then
+    pip install -q -r requirements-build.in
+else
+    # Checksums stop a tampered or swapped package from getting into a release.
+    pip install -q --require-hashes --only-binary :all: -r requirements-build.txt
+fi
 python setup.py -q py2app
 
 if [ "$1" != "--local" ]; then
@@ -43,3 +48,4 @@ ditto -c -k --keepParent dist/SleepWatch.app dist/SleepWatch.zip
 
 echo "✅ dist/SleepWatch.app"
 echo "📦 dist/SleepWatch.zip ($(du -h dist/SleepWatch.zip | cut -f1))"
+echo "🔒 SHA-256: $(shasum -a 256 dist/SleepWatch.zip | cut -d' ' -f1)"

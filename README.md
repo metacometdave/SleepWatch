@@ -161,6 +161,7 @@ sleepwatch/
 ├── wifi_manager.py        # WiFi power
 ├── bluetooth_manager.py   # Bluetooth power and devices
 ├── native_bluetooth.py    # Bluetooth through macOS, with nothing to install
+├── update_csp.py          # Run after editing the panel's script
 ├── check_bundle.py        # Confirms a build runs on old and new Macs
 ├── login_item.py          # Launch at login
 ├── config.py              # Settings
@@ -188,7 +189,7 @@ python sleepwatch.py
 ./build.sh --local   # for this Mac only, with any Python 3
 ```
 
-A release build stops if any part of the app wouldn't run on an older Mac or the other chip. GitHub Actions builds every push and opens the app on macOS 15 and 26, on Intel and Apple Silicon.
+A release build stops if any part of the app wouldn't run on an older Mac or the other chip. GitHub Actions tests and builds every push, then opens the app on macOS 15 and 26, on Intel and Apple Silicon.
 
 ## Contributing
 
@@ -233,7 +234,7 @@ Yes! Any Bluetooth device that pairs with your Mac can be managed by SleepWatch.
 
 ### How do updates work?
 
-SleepWatch checks GitHub at launch and shows a new version in **Settings**. Clicking it opens the download in your browser.
+SleepWatch checks GitHub at launch and shows a new version in **Settings**. Clicking it opens the releases page in your browser. SleepWatch never installs anything itself.
 
 ## Contributing
 

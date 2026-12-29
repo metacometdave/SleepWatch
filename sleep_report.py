@@ -124,19 +124,40 @@ def make_sleep(pending, end, battery):
     }
 
 
+def is_number(value, low, high):
+    return type(value) in (int, float) and low <= value <= high
+
+
+def is_valid_sleep(sleep):
+    """Check a saved record, so a damaged file can't break the panel or put markup in it."""
+    try:
+        start, end, wakes = sleep['start'], sleep['end'], sleep['wakes']
+        return (
+            is_number(start, 0, 1e11) and is_number(end, start, 1e11)
+            and all(sleep[k] is None or is_number(sleep[k], 0, 100) for k in ('from', 'to', 'drain'))
+            and sleep['radios'] in ('off', 'on', 'mixed')
+            and (wakes is None or (
+                all(is_number(t, start, end) for t in wakes['times'])
+                and all(isinstance(r['label'], str) and is_number(r['count'], 1, 1e6)
+                        for r in wakes['reasons'])
+                and bool(wakes['times']) == bool(wakes['reasons']))))
+    except (KeyError, TypeError):
+        return False
+
+
 class SleepHistory:
     """Finished sleeps, oldest first."""
 
     def __init__(self, path=None):
         self.path = path or HISTORY_FILE
-        self.sleeps = read_json(self.path, [])
+        self.sleeps = [s for s in read_json(self.path, []) if is_valid_sleep(s)]
         self._lock = threading.Lock()
 
     def add(self, sleep):
         if sleep['end'] - sleep['start'] < MIN_STORED:
             return False
         with self._lock:
-            self.sleeps = (self.sleeps + [sleep])[-KEEP:]
+            self.sleeps = [*self.sleeps, sleep][-KEEP:]
             write_json(self.path, self.sleeps)
         return True
 
