@@ -93,6 +93,7 @@ class SleepController:
                         self._save_pending(pending)
                     failed |= not attempt(radio.set_power, False)
             pending['radios'] = 'mixed' if failed else self._radio_label(pending)
+            pending['compared'] = None if failed else self._comparison(pending)
             self._save_pending(pending)
 
     def on_wake(self, cycle):
@@ -162,6 +163,24 @@ class SleepController:
         states = {False if n in pending['turned_off'] else pending[n]
                   for n in ('wifi', 'bluetooth')}
         return {(False,): 'off', (True,): 'on'}.get(tuple(states), 'mixed')
+
+    def _comparison(self, pending):
+        """Which side of Compare nights this sleep belongs to, or None if it can't count.
+
+        Only radios SleepWatch controls matter: the switch is on in Settings and the
+        user hadn't already turned the radio off. One left alone is the same on every
+        night, so it doesn't affect the comparison.
+        """
+        radios = [n for n in ('wifi', 'bluetooth')
+                  if self.config.get(f'{n}_enabled')
+                  and (n in pending['turned_off'] or pending[n] is not False)]
+        if pending['bluetooth'] is None and not attempt(self.bluetooth.is_available, fallback=True):
+            radios = [n for n in radios if n != 'bluetooth']  # this Mac has none we can reach
+        turned_off = [n in pending['turned_off'] for n in radios]
+        unknown = any(pending[n] is None for n in radios)
+        if not radios or unknown or len(set(turned_off)) > 1:
+            return None
+        return {'side': 'off' if turned_off[0] else 'on', 'radios': radios}
 
     def _restore(self, pending, cycle):
         """Turn back on only what we turned off. Radios can be slow to answer after wake."""

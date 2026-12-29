@@ -63,6 +63,8 @@ def parse_wakes(lines, start, end):
     """
     times, reasons = [], Counter()
     for line in lines:
+        if 'Wake from' not in line:  # skips over 99% of a log that can be huge
+            continue
         entry = LOG_LINE.match(line)
         if not entry:
             continue
@@ -120,12 +122,28 @@ def make_sleep(pending, end, battery):
         'to': battery['percent'] if battery else None,
         'drain': before['percent'] - battery['percent'] if measurable else None,
         'radios': pending.get('radios', 'mixed'),
+        'compared': pending.get('compared'),
         'wakes': None,
     }
 
 
 def is_number(value, low, high):
     return type(value) in (int, float) and low <= value <= high
+
+
+def is_valid_comparison(compared):
+    return compared is None or (
+        compared['side'] in ('off', 'on')
+        and compared['radios'] in (['wifi', 'bluetooth'], ['wifi'], ['bluetooth']))
+
+
+def comparison_of(sleep):
+    """How a sleep counts in Compare nights. Version 1.1 previews only noted both radios together."""
+    if 'compared' in sleep:
+        return sleep['compared']
+    if sleep['radios'] in ('off', 'on'):
+        return {'side': sleep['radios'], 'radios': ['wifi', 'bluetooth']}
+    return None
 
 
 def is_valid_sleep(sleep):
@@ -136,6 +154,7 @@ def is_valid_sleep(sleep):
             is_number(start, 0, 1e11) and is_number(end, start, 1e11)
             and all(sleep[k] is None or is_number(sleep[k], 0, 100) for k in ('from', 'to', 'drain'))
             and sleep['radios'] in ('off', 'on', 'mixed')
+            and is_valid_comparison(sleep.get('compared'))
             and (wakes is None or (
                 all(is_number(t, start, end) for t in wakes['times'])
                 and all(isinstance(r['label'], str) and is_number(r['count'], 1, 1e6)
@@ -154,7 +173,7 @@ class SleepHistory:
         self._lock = threading.Lock()
 
     def add(self, sleep):
-        if sleep['end'] - sleep['start'] < MIN_STORED:
+        if sleep['end'] - sleep['start'] < MIN_STORED or not is_valid_sleep(sleep):
             return False
         with self._lock:
             self.sleeps = [*self.sleeps, sleep][-KEEP:]
@@ -172,15 +191,28 @@ class SleepHistory:
         return [s for s in self.sleeps if s['end'] - s['start'] >= MIN_REPORTED][-limit:]
 
     def compare(self):
-        """Battery used per hour with radios off and on, weighted by time asleep."""
-        result = {'needed': NIGHTS_NEEDED}
+        """Battery used per hour with radios off and on, weighted by time asleep.
+
+        Sleeps only compare fairly with others where SleepWatch controlled the same
+        radios, so this uses the combination most common lately.
+        """
+        long_enough = [s for s in self.sleeps if s['end'] - s['start'] >= MIN_REPORTED]
+        usable = [(comparison_of(s), s) for s in long_enough
+                  if comparison_of(s) and s['drain'] is not None]
+        lately = Counter(tuple(c['radios']) for c, _ in reversed(usable[-2 * NIGHTS_NEEDED:]))
+        radios = list(lately.most_common(1)[0][0]) if lately else ['wifi', 'bluetooth']
+        result = {'needed': NIGHTS_NEEDED, 'radios': radios, 'skipped': None}
         for side in ('off', 'on'):
-            sleeps = [s for s in self.sleeps
-                      if s['radios'] == side and s['drain'] is not None
-                      and s['end'] - s['start'] >= MIN_REPORTED]
+            sleeps = [s for c, s in usable if c == {'side': side, 'radios': radios}]
             hours = sum(s['end'] - s['start'] for s in sleeps) / HOUR
             drain = sum(s['drain'] for s in sleeps)
             result[side] = {'count': len(sleeps),
                             'rate': round(drain / hours, 2) if hours else None}
         result['ready'] = all(result[s]['count'] >= NIGHTS_NEEDED for s in ('off', 'on'))
+        if long_enough:  # say why the latest sleep didn't count
+            latest = long_enough[-1]
+            if latest['drain'] is None:
+                result['skipped'] = 'power'
+            elif not comparison_of(latest):
+                result['skipped'] = 'radios'
         return result

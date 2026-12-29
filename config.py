@@ -15,10 +15,16 @@ DEFAULT_CONFIG = {
     'favorite_devices': [],
     'reconnect_mode': 'favorites',  # 'favorites' or 'last'
     'compare_nights': False,        # leave radios on every other night
+    'appearance': 'auto',           # 'auto' follows the Mac, or 'light' or 'dark'
     'hide_icon': False,
     'check_updates_on_startup': True,
 }
 
+
+CHOICES = {
+    'reconnect_mode': ('favorites', 'last'),
+    'appearance': ('auto', 'light', 'dark'),
+}
 
 ADDRESS = re.compile(r'[0-9A-Fa-f]{2}([-:][0-9A-Fa-f]{2}){5}')
 
@@ -65,8 +71,9 @@ def valid_settings(saved):
     """The saved settings that are known and have the right type. The rest use defaults."""
     settings = {k: v for k, v in saved.items()
                 if k in DEFAULT_CONFIG and type(v) is type(DEFAULT_CONFIG[k])}
-    if settings.get('reconnect_mode') not in ('favorites', 'last'):
-        settings.pop('reconnect_mode', None)
+    for key, choices in CHOICES.items():
+        if settings.get(key) not in choices:
+            settings.pop(key, None)
     if 'favorite_devices' in settings:
         settings['favorite_devices'] = [a for a in settings['favorite_devices'] if is_address(a)]
     return settings

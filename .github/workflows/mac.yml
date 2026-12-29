@@ -57,3 +57,12 @@ jobs:
       - run: ditto -x -k SleepWatch.zip .
       - run: codesign --verify --deep --strict SleepWatch.app
       - run: ./SleepWatch.app/Contents/MacOS/SleepWatch --self-test
+      - name: Does almost nothing while idle
+        run: |
+          ./SleepWatch.app/Contents/MacOS/SleepWatch & app=$!
+          sleep 20
+          seconds() { ps -o time= -p "$app" | awk -F: '{ print $(NF-1) * 60 + $NF }'; }
+          before=$(seconds); sleep 20; after=$(seconds)
+          echo "Memory: $(($(ps -o rss= -p "$app") / 1024)) MB. Processor time in 20 idle seconds: $before to $after"
+          kill "$app"
+          awk "BEGIN { exit !($after - $before < 0.5) }"

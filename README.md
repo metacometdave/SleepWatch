@@ -20,7 +20,7 @@ A lightweight macOS menu bar app that automatically turns off WiFi and Bluetooth
 
 ## Why SleepWatch?
 
-macOS can keep WiFi and Bluetooth partly active during sleep, and that can wake your Mac and use battery. How much depends on your Mac, network and devices, so SleepWatch measures it instead of promising a number. Turn on **Compare nights** and it shows battery used per hour with the radios off and on, once it has three sleeps of each.
+macOS can keep WiFi and Bluetooth partly active during sleep, and that can wake your Mac and use battery. How much depends on your Mac, network and devices, so SleepWatch measures it instead of promising a number. Turn on **Compare nights** and it shows battery used per hour with the radios off and on, once it has three sleeps of each. It compares only the radios SleepWatch controls, so a radio you always keep off, or leave out in Settings, doesn't hold it up.
 
 Battery level is reported in whole percents, so only sleeps of an hour or more, on battery throughout, count toward the comparison.
 
@@ -82,7 +82,7 @@ Click the menu bar icon to open the panel.
 |--------|-------------|
 | **Report** | Your last seven sleeps of an hour or more. Swipe, use the arrow keys, or click a day. Each dot on the arc is a wake. |
 | **Devices** | Star the Bluetooth devices to reconnect, or switch to whatever was connected last |
-| **Settings** | What turns off during sleep, Compare nights, launch at login, updates, hide icon, quit |
+| **Settings** | What turns off during sleep, Compare nights, launch at login, light or dark appearance, updates, hide icon, quit |
 
 Right-click the icon for a quick way to quit.
 
@@ -98,6 +98,7 @@ Settings are stored in `~/.sleepwatch.json`:
   "favorite_devices": ["00:1A:7D:DA:71:13", "00:1B:3F:22:44:55"],
   "reconnect_mode": "favorites",
   "compare_nights": false,
+  "appearance": "auto",
   "hide_icon": false,
   "check_updates_on_startup": true
 }
