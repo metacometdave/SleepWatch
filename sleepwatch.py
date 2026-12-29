@@ -26,7 +26,7 @@ if __name__ == '__main__' and sys.argv[1:2] == ['--connect']:
 
 import objc
 from AppKit import (
-    NSApplication, NSApplicationActivationPolicyAccessory, NSEventMaskLeftMouseUp,
+    NSAppearance, NSApplication, NSApplicationActivationPolicyAccessory, NSEventMaskLeftMouseUp,
     NSEventMaskRightMouseUp, NSEventTypeRightMouseUp, NSImage, NSMenu, NSMenuItem, NSPopover,
     NSPopoverBehaviorTransient, NSSquareStatusItemLength, NSStatusBar, NSView, NSViewController,
 )
@@ -36,7 +36,7 @@ from WebKit import WKWebsiteDataStore, WKWebView, WKWebViewConfiguration
 
 import login_item
 from bluetooth_manager import BluetoothManager
-from config import DATA_DIR, Config
+from config import CHOICES, DATA_DIR, Config
 from controller import SleepController
 from sleep_report import SleepHistory, read_battery
 from sleep_watcher import SleepWatcher
@@ -50,6 +50,10 @@ PANEL_SIZE = (360, 590)
 # The only settings the panel may switch.
 SWITCHES = ('wifi_enabled', 'bluetooth_enabled', 'auto_reconnect_bluetooth',
             'compare_nights', 'check_updates_on_startup')
+
+
+# Dark needs macOS 10.14. On 10.13 it's None, and the panel hides the choice.
+APPEARANCES = {'light': 'NSAppearanceNameAqua', 'dark': 'NSAppearanceNameDarkAqua'}
 
 
 def in_background(work, *args):
@@ -162,11 +166,20 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         self.popover.setContentViewController_(holder)
         self.popover.setContentSize_(NSMakeSize(*PANEL_SIZE))
         self.popover.setBehavior_(NSPopoverBehaviorTransient)
+        self.apply_appearance()
 
         folder = os.path.join(RESOURCES, 'ui')
         self.web.loadFileURL_allowingReadAccessToURL_(
             NSURL.fileURLWithPath_(os.path.join(folder, 'index.html')),
             NSURL.fileURLWithPath_(folder))
+
+    @objc.python_method
+    def apply_appearance(self):
+        """Set the panel's look. The page follows it, and None means follow the Mac."""
+        name = APPEARANCES.get(self.config.get('appearance'))
+        look = NSAppearance.appearanceNamed_(name) if name else None
+        self.popover.setAppearance_(look)
+        self.web.setAppearance_(look)
 
     def iconClicked_(self, sender):
         event = NSApplication.sharedApplication().currentEvent()
@@ -241,7 +254,7 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         devices.sort(key=lambda d: (not d['connected'], d['name'].lower()))
         self.call_page('update', {
             'version': __version__,
-            'settings': {k: self.config.get(k) for k in (*SWITCHES, 'reconnect_mode')},
+            'settings': {k: self.config.get(k) for k in (*SWITCHES, *CHOICES)},
             'radios': {'wifi': self.hardware['wifi'], 'bluetooth': self.hardware['bluetooth']},
             'devices': devices,
             'battery': self.hardware['battery'],
@@ -249,6 +262,7 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
             'nights': self.history.recent(),
             'compare': self.history.compare(),
             'login': login_item.status(),
+            'can_go_dark': NSAppearance.appearanceNamed_(APPEARANCES['dark']) is not None,
             'update': self.update,
         })
 
@@ -273,8 +287,9 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
                 AppHelper.callLater(3, self.self_test)
         elif action == 'set' and value['key'] in SWITCHES:
             self.config.set(str(value['key']), bool(value['on']))
-        elif action == 'mode' and value in ('favorites', 'last'):
-            self.config.set('reconnect_mode', str(value))
+        elif action == 'choose' and value['to'] in CHOICES.get(value['key'], ()):
+            self.config.set(str(value['key']), str(value['to']))
+            self.apply_appearance()
         elif action == 'favorite':
             self.config.toggle_favorite(str(value))
         elif action == 'login':
@@ -326,14 +341,29 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
     # Used by automated builds: open the panel for real, then exit 0 if it drew.
 
     @objc.python_method
-    def self_test(self):
-        self.web.evaluateJavaScript_completionHandler_(
-            "document.querySelectorAll('#settings .row').length",
-            lambda rows, error: self.finish_self_test(rows))
+    def self_test(self, looks=('dark', 'light'), rows=None):
+        """Switch to each look, and check that the page really changed."""
+        if not looks:
+            self.finish_self_test(rows)
+            return
+        self.config.config['appearance'] = looks[0]  # not saved
+        self.apply_appearance()
+
+        def check(result, error):
+            seen, count = (str(result) + ' ').split(' ')[:2]
+            print(f'Asked for {looks[0]}, panel is {seen}', flush=True)
+            if seen == looks[0]:
+                self.self_test(looks[1:], count)
+            else:
+                self.finish_self_test(None)
+
+        AppHelper.callLater(1, lambda: self.web.evaluateJavaScript_completionHandler_(
+            "(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark ' : 'light ')"
+            " + document.querySelectorAll('#settings .row').length", check))
 
     @objc.python_method
     def finish_self_test(self, rows):
-        ok = bool(rows) and self.popover.isShown()
+        ok = bool(rows) and int(rows) > 0 and self.popover.isShown()
         print(f'Self-test {"passed" if ok else "failed"}: {rows} rows, '
               f'Bluetooth {"direct" if self.bluetooth.native else "not direct"}, '
               f'login {login_item.status()}', flush=True)

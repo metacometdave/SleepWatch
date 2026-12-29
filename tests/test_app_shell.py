@@ -11,7 +11,39 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import no_hardware  # noqa: E402
+
 MOUSE = '00-11-22-33-44-bb'
+
+
+def setUpModule():
+    no_hardware.block()
+
+
+def tearDownModule():
+    no_hardware.check()
+
+
+class FakeRadio:
+    """Stands in for WiFiManager or BluetoothManager."""
+
+    def __init__(self, *args):
+        self.on = True
+
+    def get_power_state(self):
+        return self.on
+
+    def set_power(self, state):
+        self.on = state
+        return True
+
+    def is_available(self):
+        return True
+
+    def get_paired_devices(self):
+        return []
+
+    get_connected_devices = get_paired_devices
 
 
 class FakeNSObject:
@@ -62,6 +94,8 @@ class AppShellTest(unittest.TestCase):
             (controller, 'PENDING_FILE', home / 'pending.json'),
             (sleep_report, 'HISTORY_FILE', home / 'sleeps.json'),
             (sleepwatch, 'DATA_DIR', home / 'data'),
+            (sleepwatch, 'WiFiManager', FakeRadio),
+            (sleepwatch, 'BluetoothManager', FakeRadio),
             (sleepwatch, 'in_background', lambda work, *args: work(*args)),
             (sleepwatch, 'open_url', self.opened.append),
             (sleepwatch, 'check_for_updates', lambda: (True, '9.0.0')),
@@ -89,11 +123,21 @@ class AppShellTest(unittest.TestCase):
         self.send({'action': 'ready', 'value': None})
         self.assertEqual(self.last_state()['update']['version'], '9.0.0')
         self.send({'action': 'set', 'value': {'key': 'wifi_enabled', 'on': False}})
-        self.send({'action': 'mode', 'value': 'last'})
+        self.send({'action': 'choose', 'value': {'key': 'reconnect_mode', 'to': 'last'}})
         self.send({'action': 'favorite', 'value': MOUSE})
         self.assertFalse(self.app.config.get('wifi_enabled'))
         self.assertEqual(self.app.config.get('reconnect_mode'), 'last')
         self.assertEqual(self.app.config.get('favorite_devices'), [MOUSE])
+
+    def test_appearance_choice_is_applied_and_remembered(self):
+        look = self.app_module.NSAppearance.appearanceNamed_
+        for choice, name in (('dark', 'NSAppearanceNameDarkAqua'), ('light', 'NSAppearanceNameAqua')):
+            self.send({'action': 'choose', 'value': {'key': 'appearance', 'to': choice}})
+            self.assertEqual(self.app.config.get('appearance'), choice)
+            look.assert_called_with(name)
+            self.app.popover.setAppearance_.assert_called_with(look.return_value)
+        self.send({'action': 'choose', 'value': {'key': 'appearance', 'to': 'auto'}})
+        self.app.popover.setAppearance_.assert_called_with(None)
 
     def test_unknown_or_malformed_messages_change_nothing(self):
         before = dict(self.app.config.config)
@@ -101,14 +145,16 @@ class AppShellTest(unittest.TestCase):
                      {'action': 'set', 'value': {'key': 'hide_icon', 'on': True}},
                      {'action': 'set', 'value': {'key': '__class__', 'on': True}},
                      {'action': 'set', 'value': {'key': ['x'], 'on': True}},
-                     {'action': 'mode', 'value': 'evil'}, {'action': 'favorite', 'value': '--power 0'},
+                     {'action': 'choose', 'value': {'key': 'appearance', 'to': 'evil'}},
+                     {'action': 'choose', 'value': {'key': 'hide_icon', 'to': 'auto'}},
+                     {'action': 'choose', 'value': {'key': 'wifi_enabled', 'to': 'auto'}}, {'action': 'favorite', 'value': '--power 0'},
                      {'action': 'open', 'value': 'file:///etc/passwd'}):
             self.send(body)
         self.assertEqual(self.app.config.config, before)
         self.assertEqual(self.opened, [])
 
     def test_only_our_page_is_obeyed(self):
-        order = {'action': 'mode', 'value': 'last'}
+        order = {'action': 'choose', 'value': {'key': 'reconnect_mode', 'to': 'last'}}
         self.send(order, main_frame=False)
         self.send(order, from_file=False)
         self.assertEqual(self.app.config.get('reconnect_mode'), 'favorites')
@@ -126,8 +172,9 @@ class AppShellTest(unittest.TestCase):
     def test_sleep_and_wake_notifications_reach_the_controller(self):
         self.app.watcher.systemWillSleep_(None)
         self.assertEqual(self.app.controller.cycle, 1)
-        self.assertTrue(self.app.controller.pending)
+        self.assertFalse(self.app.wifi.on or self.app.bluetooth.on)
         self.app.watcher.systemDidWake_(None)
+        self.assertTrue(self.app.wifi.on and self.app.bluetooth.on)
         self.assertEqual(self.app.controller.pending, {})
 
     @unittest.skipIf(sys.platform == 'win32', 'needs flock')

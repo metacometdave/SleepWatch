@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-C74k5oiwLXDvyY5i45KFv1GTWP2fTz511lHEvAYOAEg='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-FGAVmrZvc4JNSjVfCpE0QWYUcNzUtZA0XU4V/66FUbQ='; base-uri 'none'; form-action 'none'">
 <title>SleepWatch</title>
 <style>
 /* Must work back to Safari 13, the newest on macOS 10.13: no flex gap, no ?. or ??,
@@ -12,13 +12,13 @@
 :root {
   color-scheme: light dark;
   --ink: #14222d; --soft: #566674; --line: rgba(20,34,45,.11); --fill: rgba(20,34,45,.07);
-  --thumb: #fff; --off: #0089a3; --on: #d2602c; --star: #c98500;
+  --thumb: #fff; --link: #00748a; --off: #0089a3; --on: #d2602c; --star: #c98500;
   --night: #10293d; --moon: #f6eedb; --sky-soft: #a9c0d0; --sky-off: #0fa8c4; --sky-on: #df7440;
   --spring: cubic-bezier(.3,1.25,.4,1); --glide: cubic-bezier(.32,.72,0,1);
 }
 @media (prefers-color-scheme: dark) {
   :root { --ink: #edf2f5; --soft: #a3b1bc; --line: rgba(255,255,255,.12); --fill: rgba(255,255,255,.09);
-          --thumb: #5b6b78; --off: #0fa8c4; --on: #df7440; --star: #f0b93a; }
+          --thumb: #5b6b78; --link: #35bcd5; --off: #0fa8c4; --on: #df7440; --star: #f0b93a; }
 }
 @supports (transition-timing-function: linear(0, 1)) {
   :root { --spring: linear(0, .24 9%, .62 20%, .91 31%, 1.03 41%, 1.05 49%, 1.02 62%, 1 78%, 1); }
@@ -106,7 +106,8 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
 .row:active .star { transform: scale(.8); }
 .segment { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--fill); border-radius: 11px; padding: 3px; margin-top: 9px; }
 .segment .pill { width: calc((100% - 6px) / 2); }
-.action { font-weight: 600; color: var(--off); }
+.segment.three { grid-template-columns: repeat(3, 1fr); } .segment.three .pill { width: calc((100% - 6px) / 3); }
+.action { font-weight: 600; color: var(--link); }
 .button { padding: 7px 13px; border-radius: 9px; background: var(--ink); color: #fff; font-weight: 600; margin-top: 11px; }
 @media (prefers-color-scheme: dark) { .button { color: #14222d; } }
 .button:active, .action:active { opacity: .65; }
@@ -204,13 +205,14 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
     const count = s.wakes ? s.wakes.times.length : null;
     const main = !state.battery && count !== null ? `<div class="big">${count}</div>${count === 1 ? 'wake' : 'wakes'} in ${length(s)}`
       : s.drain !== null ? `<div class="big">${s.drain}%</div>battery used in ${length(s)}`
-      : `<div class="big words">${!state.battery ? 'Asleep' : s.from === null ? 'Not measured' : 'Plugged in'}</div>${state.battery ? 'asleep for' : 'for'} ${length(s)}`;
+      : `<div class="big words">${!state.battery ? 'Asleep' : s.from === null || s.to === null ? 'Not measured' : 'Plugged in'}</div>${state.battery ? 'asleep for' : 'for'} ${length(s)}`;
     const end = (name, t, level) => `<div class="end ${name}"><b>${clock(t)}</b>${level === null ? '' : level + '% charge'}</div>`;
     return `<div class="night"><svg aria-hidden="true"><path class="arc" d="${ARC}"/><path class="trail" pathLength="1" d="${ARC}"/>${wakes}
       <circle class="moon" cx="326" cy="190" r="9"/></svg><div class="night-text"><h1>${title(s)}</h1>${main}</div>
       ${end('first', s.start, s.from)}${end('', s.end, s.to)}</div>`;
   }
 
+  const nameOf = radios => radios.length > 1 ? 'Radios' : radios[0] === 'wifi' ? 'Wi-Fi' : 'Bluetooth';
   const SIDE = { off: 'var(--sky-off)', on: 'var(--sky-on)', mixed: 'var(--sky-soft)' };
 
   function renderNights() {
@@ -227,7 +229,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
     put('strip', list.length < 2 ? '' : list.map((s, i) => {
       const n = size(s), what = n === null ? 'not measured' : state.battery ? `${n}% used` : plural(n, 'wake');
       return `<button data-night="${i}" data-key="n${i}" aria-label="${esc(title(s))}, ${what}" title="${esc(title(s))}: ${what}">
-        <i class="${n === null ? 'none' : ''}" style="--c:${SIDE[s.radios]};height:${n === null ? 6 : 4 + 28 * n / most}px"></i>${day(dayOf(s), { weekday: 'narrow' })}</button>`;
+        <i class="${n === null ? 'none' : ''}" style="--c:${SIDE[s.compared ? s.compared.side : s.radios]};height:${n === null ? 6 : 4 + 28 * n / most}px"></i>${day(dayOf(s), { weekday: 'narrow' })}</button>`;
     }).join(''));
     selectNight(night);
   }
@@ -273,7 +275,8 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   function renderDetail() {
     const s = state.nights[night];
     if (!s) return put('detail', '');
-    const radios = { off: 'Wi-Fi and Bluetooth were off.', on: 'Wi-Fi and Bluetooth stayed on.', mixed: 'At least one radio stayed on, or couldn’t be checked.' }[s.radios];
+    const one = s.radios === 'mixed' && s.compared;
+    const radios = one ? `${one.radios.length > 1 ? 'Wi-Fi and Bluetooth' : nameOf(one.radios)} ${one.side === 'on' ? 'stayed on' : one.radios.length > 1 ? 'were off' : 'was off'}.` : { off: 'Wi-Fi and Bluetooth were off.', on: 'Wi-Fi and Bluetooth stayed on.', mixed: 'At least one radio stayed on, or couldn’t be checked.' }[s.radios];
     const w = s.wakes, n = w ? w.times.length : 0;
     let wakes = '';
     if (!w) wakes = `<h2>What woke your Mac</h2><p class="soft" style="margin-top:4px">No wake details for this sleep yet.</p>`;
@@ -284,18 +287,23 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
 
   function renderCompare() {
     if (!state.battery) return put('compare', '');
-    const c = state.compare, running = state.settings.compare_nights;
+    const c = state.compare, running = state.settings.compare_nights, name = nameOf(c.radios);
+    const idle = !state.settings.wifi_enabled && !state.settings.bluetooth_enabled;
     let body;
     if (c.ready) {
       const top = Math.max(c.off.rate, c.on.rate, .01), diff = c.on.rate - c.off.rate;
-      const verdict = Math.abs(diff) < .1 ? 'Turning radios off makes little difference on this Mac'
-        : diff > 0 ? `Radios off saves about ${Math.round(diff * 8) || '<1'}% over 8 hours` : 'Radios off hasn’t saved battery on this Mac';
-      body = `<h2>${verdict}</h2>${bar(`Radios off, ${plural(c.off.count, 'sleep')}`, `${c.off.rate.toFixed(1)}% per hour`, c.off.rate / top, 'var(--off)')}
-        ${bar(`Radios on, ${plural(c.on.count, 'sleep')}`, `${c.on.rate.toFixed(1)}% per hour`, c.on.rate / top, 'var(--on)')}`;
+      const verdict = Math.abs(diff) < .1 ? `Turning ${name === 'Radios' ? 'radios' : name} off makes little difference on this Mac`
+        : diff > 0 ? `${name} off saves about ${Math.round(diff * 8) || '<1'}% over 8 hours` : `${name} off hasn’t saved battery on this Mac`;
+      body = `<h2>${verdict}</h2>${bar(`${name} off, ${plural(c.off.count, 'sleep')}`, `${c.off.rate.toFixed(1)}% per hour`, c.off.rate / top, 'var(--off)')}
+        ${bar(`${name} on, ${plural(c.on.count, 'sleep')}`, `${c.on.rate.toFixed(1)}% per hour`, c.on.rate / top, 'var(--on)')}`;
+    } else if (running && idle) {
+      body = '<h2>Nothing to compare yet</h2><p class="soft" style="margin-top:4px">In Settings, turn on “Turn off Wi-Fi” or “Turn off Bluetooth”. Compare nights measures what those save.</p>';
     } else if (running) {
+      const why = { power: 'The latest sleep didn’t count: your Mac was plugged in, or its battery couldn’t be read.',
+        radios: 'The latest sleep didn’t count: the radios SleepWatch controls were already off, or couldn’t be switched.' }[c.skipped];
       const done = side => Math.min(c[side].count, c.needed);
-      body = `<h2>Measuring your real savings</h2>${bar('Radios off', `${done('off')} of ${c.needed}`, done('off') / c.needed, 'var(--off)')}
-        ${bar('Radios on', `${done('on')} of ${c.needed}`, done('on') / c.needed, 'var(--on)')}`;
+      body = `<h2>Measuring your real savings</h2>${bar(`${name} off`, `${done('off')} of ${c.needed}`, done('off') / c.needed, 'var(--off)')}
+        ${bar(`${name} on`, `${done('on')} of ${c.needed}`, done('on') / c.needed, 'var(--on)')}${why ? `<p class="soft" style="margin-top:10px">${why}</p>` : ''}`;
     } else {
       body = `<div class="note"><h2>Is SleepWatch saving you battery?</h2><p class="soft" style="margin-top:3px">Leave the radios on every other night and
         compare the two. Only sleeps on battery count.</p><button class="button" data-set="compare_nights" data-key="compare">Start comparing</button></div>`;
@@ -305,41 +313,51 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
 
   const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>';
 
+  // A row of choices with a sliding marker. Selection is set after drawing, so the marker can slide.
+  const segment = (key, options) => `<div class="segment${options.length > 2 ? ' three' : ''}" data-segment="${key}"><span class="pill"></span>${
+    options.map(([to, label]) => `<button data-choose="${key}" data-to="${to}" data-key="${key}-${to}">${label}</button>`).join('')}</div>`;
+  function markSegments(box) {
+    box.querySelectorAll('[data-segment]').forEach(el => {
+      const buttons = [...el.querySelectorAll('button')], on = buttons.findIndex(b => b.dataset.to === state.settings[el.dataset.segment]);
+      el.querySelector('.pill').style.transform = `translateX(${100 * on}%)`;
+      buttons.forEach((b, n) => b.setAttribute('aria-pressed', n === on));
+    });
+  }
+
   function renderDevices() {
     if (!state.bluetooth_ready) {
       put('devices-body', `<h1>Bluetooth isn’t available</h1><p class="soft" style="margin:5px 0 0">SleepWatch couldn’t reach this Mac’s Bluetooth. If the Mac has it, installing blueutil, a free command-line tool, may help: run <b>brew install blueutil</b> in Terminal. Wi-Fi works either way.</p>
         <button class="button" data-do="refresh" data-key="check">Check again</button>`);
       return;
     }
-    const last = state.settings.reconnect_mode === 'last';
     const markup = `<h1>Devices</h1>
-      <section style="margin-top:14px"><h2>When your Mac wakes, reconnect</h2><div class="segment"><span class="pill"></span>
-        <button data-mode="favorites" data-key="fav">Starred devices</button><button data-mode="last" data-key="last">Last connected</button></div></section>
+      <section style="margin-top:14px"><h2>When your Mac wakes, reconnect</h2>${segment('reconnect_mode', [['favorites', 'Starred devices'], ['last', 'Last connected']])}</section>
       <section><h2>Paired devices</h2><div class="list">${state.devices.map(d => `<button class="row" data-star="${esc(d.address)}" data-key="${esc(d.address)}">
         <span><span class="name">${esc(d.name)}</span>${d.connected ? '<small>Connected</small>' : ''}</span>${STAR}</button>`).join('')
         || '<p class="soft" style="padding:12px 0">No paired devices. Pair one in System Settings, then reopen this panel.</p>'}</div></section>`;
     put('devices-body', markup);
     const body = $('devices-body');
-    body.querySelector('.pill').style.transform = `translateX(${last ? 100 : 0}%)`;
-    body.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'last') === last));
+    markSegments(body);
     body.querySelectorAll('[data-star]').forEach(b => b.setAttribute('aria-pressed', state.devices.find(d => d.address === b.dataset.star).favorite));
   }
 
   const SWITCHES = [
-    ['During sleep', [['wifi_enabled', 'Turn off Wi-Fi'], ['bluetooth_enabled', 'Turn off Bluetooth'], ['compare_nights', 'Compare nights', 'Leaves both on every other night']]],
+    ['During sleep', [['wifi_enabled', 'Turn off Wi-Fi'], ['bluetooth_enabled', 'Turn off Bluetooth'], ['compare_nights', 'Compare nights', 'Leaves them on every other night']]],
     ['After waking', [['auto_reconnect_bluetooth', 'Reconnect Bluetooth devices']]],
     ['App', [['login', 'Launch at login'], ['check_updates_on_startup', 'Check for updates at launch']]],
   ];
   function renderSettings() {
     const u = state.update;
     const update = { available: `Get version ${esc(u.version)}`, checking: 'Checking…', current: 'You’re up to date', failed: 'Couldn’t check. Try again' }[u.status] || 'Check for updates';
+    const look = `<section><h2>Appearance</h2>${segment('appearance', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']])}</section>`;
     const now = v => v === null ? 'unknown' : v ? 'on' : 'off';
     put('settings-body', `<h1>Settings</h1><p class="soft">Wi-Fi is ${now(state.radios.wifi)}, Bluetooth is ${now(state.radios.bluetooth)}</p>` +
-      SWITCHES.map(([name, rows], i) => `<section${i ? '' : ' style="margin-top:16px"'}><h2>${name}</h2><div class="list">${rows.filter(([key]) => key !== 'compare_nights' || state.battery).map(([key, label, note]) =>
+      SWITCHES.map(([name, rows], i) => `${name === 'App' && state.can_go_dark ? look : ''}<section${i ? '' : ' style="margin-top:16px"'}><h2>${name}</h2><div class="list">${rows.filter(([key]) => key !== 'compare_nights' || state.battery).map(([key, label, note]) =>
         `<button class="row" role="switch" data-set="${key}" data-key="${key}"><span>${label}${key === 'login' && state.login === 'approval' ? '<small>Allow SleepWatch in Login Items</small>' : note ? `<small>${note}</small>` : ''}</span><span class="switch"></span></button>`).join('')}
         ${name === 'App' ? `<button class="row" data-do="hide" data-key="hide"><span>Hide menu bar icon<small>Open SleepWatch again to bring it back</small></span><span class="action">Hide</span></button>
         <button class="row" data-do="update" data-key="update"><span>Version ${esc(state.version)}</span><span class="action">${update}</span></button>
         <button class="row" data-do="quit" data-key="quit"><span>Quit SleepWatch</span></button>` : ''}</div></section>`).join(''));
+    markSegments($('settings-body'));
     document.querySelectorAll('#settings [data-set]').forEach(b => b.setAttribute('aria-checked', b.dataset.set === 'login' ? state.login === 'on' : !!state.settings[b.dataset.set]));
   }
 
@@ -361,7 +379,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
     else if (d.night) goToNight(+d.night);
     else if (d.do) send(d.do);
     // Move the control now; the app confirms with fresh state a moment later.
-    else if (d.mode) { state.settings.reconnect_mode = d.mode; renderDevices(); send('mode', d.mode); }
+    else if (d.choose) { state.settings[d.choose] = d.to; markSegments(document); send('choose', { key: d.choose, to: d.to }); }
     else if (d.star) { const x = state.devices.find(v => v.address === d.star); x.favorite = !x.favorite; renderDevices(); send('favorite', d.star); }
     else if (d.set === 'login') { state.login = state.login === 'on' ? 'off' : 'on'; renderSettings(); send('login', state.login === 'on'); }
     else if (d.set) { const v = state.settings[d.set] = !state.settings[d.set]; renderSettings(); renderCompare(); send('set', { key: d.set, on: v }); }

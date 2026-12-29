@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import bluetooth_manager
 import login_item
+import no_hardware
 import sleep_report
 import system
 import update_checker
@@ -44,6 +45,14 @@ def ts(text):
 HEADPHONES, MOUSE = '00-11-22-33-44-aa', '00-11-22-33-44-bb'
 
 
+def setUpModule():
+    no_hardware.block()
+
+
+def tearDownModule():
+    no_hardware.check()
+
+
 class Radio:
     def __init__(self, on=True, works=True):
         self.on, self.works, self.connected = on, works, []
@@ -55,6 +64,9 @@ class Radio:
         if self.works and self.on is not None:
             self.on = state
         return self.on is state
+
+    def is_available(self):
+        return self.on is not None
 
     def get_connected_devices(self, timeout=None):
         return [{'address': MOUSE}]
@@ -107,7 +119,9 @@ class ControllerTest(ControllerFixture):
 
     def test_wifi_works_without_blueutil(self):
         with mock.patch.object(bluetooth_manager, 'find_tool', return_value=None):
-            self.bt = bluetooth_manager.BluetoothManager()
+            native = mock.Mock()
+            native.is_available.return_value = False
+            self.bt = bluetooth_manager.BluetoothManager(native=native)
             self.app = self.make()
             self.sleep()
             self.assertFalse(self.wifi.on)
@@ -168,6 +182,82 @@ class ControllerTest(ControllerFixture):
     def test_one_night_never_splits(self):
         self.assertEqual(is_comparison_night(datetime(2026, 12, 27, 23)),
                          is_comparison_night(datetime(2026, 12, 28, 6)))
+
+
+class CompareNightsTest(ControllerFixture):
+    """Three weeks of nights must always give an answer when there is something to compare."""
+
+    def nights(self, count=14, saving=6):
+        self.config.set('compare_nights', True)
+        for _ in range(count):
+            before = self.wifi.on, self.bt.on
+            self.battery['percent'] = 90
+            self.app.on_sleep()
+            drained = 8 - saving if self.app.pending['turned_off'] else 8
+            self.now += 8 * 3600
+            self.battery['percent'] -= drained
+            self.app.on_wake(self.app.cycle)
+            self.assertEqual((self.wifi.on, self.bt.on), before)
+            self.now += 16 * 3600
+        return self.history.compare()
+
+    def assert_finished(self, result, radios):
+        self.assertTrue(result['ready'], result)
+        self.assertEqual(result['radios'], radios)
+        self.assertEqual((result['off']['rate'], result['on']['rate']), (.25, 1.0))
+
+    def test_both_radios(self):
+        self.assert_finished(self.nights(), ['wifi', 'bluetooth'])
+
+    def test_one_radio_always_kept_off(self):
+        self.bt.on = False
+        self.assert_finished(self.nights(), ['wifi'])
+
+    def test_control_turned_off_for_one_radio(self):
+        self.config.set('wifi_enabled', False)
+        self.assert_finished(self.nights(), ['bluetooth'])
+        self.assertTrue(self.wifi.on)
+
+    def test_bluetooth_this_mac_does_not_have(self):
+        self.bt.on = None
+        self.assert_finished(self.nights(), ['wifi'])
+
+    def test_nothing_to_compare_says_so(self):
+        self.wifi.on = self.bt.on = False
+        result = self.nights()
+        self.assertEqual((result['ready'], result['skipped']), (False, 'radios'))
+
+    def test_a_changed_setting_never_mixes_different_radios(self):
+        self.nights(saving=0)
+        self.config.set('bluetooth_enabled', False)
+        self.assert_finished(self.nights(8), ['wifi'])
+
+    def test_one_odd_night_does_not_restart_it(self):
+        self.nights()
+        self.bt.on = False
+        self.nights(1)
+        self.bt.on = True
+        self.assert_finished(self.history.compare(), ['wifi', 'bluetooth'])
+
+    def test_plugged_in_says_so(self):
+        self.battery['plugged'] = True
+        self.assertEqual(self.nights(2)['skipped'], 'power')
+
+    def test_a_radio_that_cannot_be_switched_does_not_count(self):
+        self.wifi.works = False
+        self.app.on_sleep()
+        self.assertIsNone(self.app.pending['compared'])
+
+    def test_a_radio_that_cannot_be_read_does_not_count(self):
+        with mock.patch.object(self.wifi, 'get_power_state', return_value=None):
+            self.config.set('bluetooth_enabled', False)
+            self.app.on_sleep()
+        self.assertIsNone(self.app.pending['compared'])
+
+    def test_history_from_the_previous_version_still_counts(self):
+        old = {'start': 0, 'end': 8 * 3600, 'from': 80, 'to': 78, 'drain': 2, 'radios': 'off', 'wakes': None}
+        write_json(self.history.path, [old] * 3 + [{**old, 'drain': 8, 'to': 72, 'radios': 'on'}] * 3)
+        self.assert_finished(sleep_report.SleepHistory(self.history.path).compare(), ['wifi', 'bluetooth'])
 
 
 class FailureTest(ControllerFixture):
@@ -325,6 +415,23 @@ class DamagedFileTest(unittest.TestCase):
         self.path.write_text(json.dumps([record]))
         self.assertEqual(sleep_report.SleepHistory(self.path).sleeps, [])
 
+    def test_invalid_comparison_is_dropped(self):
+        record = {'start': 0, 'end': 9999, 'from': 3, 'to': 1, 'drain': 2, 'radios': 'off', 'wakes': None}
+        for compared, kept in (({'side': 'off', 'radios': ['wifi']}, 1), (None, 1), ({}, 0), (5, 0),
+                               ({'side': '<img>', 'radios': ['wifi']}, 0), ({'side': 'off', 'radios': ['<img>']}, 0)):
+            self.path.write_text(json.dumps([{**record, 'compared': compared}]))
+            self.assertEqual(len(sleep_report.SleepHistory(self.path).sleeps), kept, compared)
+
+    def test_a_damaged_record_is_never_added(self):
+        history = sleep_report.SleepHistory(self.path)
+        self.assertFalse(history.add({'start': 0, 'end': 9999, 'from': 3, 'to': 1, 'drain': 2,
+                                      'radios': '<img>', 'compared': None, 'wakes': None}))
+
+    def test_unknown_choices_use_the_default(self):
+        self.path.write_text('{"appearance": "neon", "reconnect_mode": "all"}')
+        config = Config(self.path)
+        self.assertEqual((config.get('appearance'), config.get('reconnect_mode')), ('auto', 'favorites'))
+
 
 class SecurityTest(unittest.TestCase):
     def test_files_are_private_and_links_are_not_followed(self):
@@ -374,6 +481,10 @@ class SecurityTest(unittest.TestCase):
         page = update_csp.PAGE.read_text(encoding='utf-8')
         self.assertEqual(page, update_csp.with_hash(page), 'Run: python3 update_csp.py')
         self.assertNotRegex(page, r'<[^>]+\son\w+=|https?://|eval\(|javascript:')
+
+    def test_unread_battery_is_not_called_plugged_in(self):
+        page = update_csp.PAGE.read_text(encoding='utf-8')
+        self.assertIn("s.from === null || s.to === null ? 'Not measured'", page)
 
     def test_no_shell_is_ever_used(self):
         for file in Path(update_csp.PAGE).parent.parent.glob('*.py'):
@@ -432,7 +543,8 @@ class ReportTest(unittest.TestCase):
             for _ in range(3):
                 for radios, drain in (('off', 2), ('on', 8)):
                     self.assertIs(history.compare()['ready'], False)
-                    history.add({'start': 0, 'end': 8 * 3600, 'drain': drain, 'radios': radios})
+                    history.add({'start': 0, 'end': 8 * 3600, 'from': 80, 'to': 80 - drain,
+                                 'drain': drain, 'radios': radios, 'wakes': None})
             result = history.compare()
         self.assertTrue(result['ready'])
         self.assertEqual((result['off']['rate'], result['on']['rate']), (0.25, 1.0))
