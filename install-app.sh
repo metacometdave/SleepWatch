@@ -18,27 +18,6 @@ if [ ! -d "$APP_SOURCE" ]; then
     exit 1
 fi
 
-# Check for blueutil
-if ! command -v blueutil &> /dev/null; then
-    echo "⚠️  blueutil not found. Installing via Homebrew..."
-    if command -v brew &> /dev/null; then
-        brew install blueutil
-        echo "✅ blueutil installed"
-    else
-        echo "⚠️  Homebrew not found."
-        echo "   You'll need to install blueutil manually:"
-        echo "   brew install blueutil"
-        echo ""
-        read -p "Continue anyway? (y/n) " -n 1 -r
-        echo
-        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-            exit 1
-        fi
-    fi
-else
-    echo "✅ blueutil found"
-fi
-
 # Copy app to Applications
 echo ""
 echo "📦 Installing $APP_NAME..."
@@ -54,15 +33,8 @@ if [ -d "$APP_DEST" ]; then
     fi
 fi
 
-cp -R "$APP_SOURCE" "$APP_DEST"
+ditto "$APP_SOURCE" "$APP_DEST"
 echo "✅ Copied to /Applications"
-
-# Add to login items
-echo ""
-echo "🚀 Adding to login items..."
-osascript -e "tell application \"System Events\" to delete every login item whose name is \"$APP_NAME\"" 2>/dev/null || true
-osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$APP_DEST\", hidden:false}"
-echo "✅ Added to login items"
 
 # Launch the app
 echo ""
@@ -75,12 +47,11 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo "✨ Installation complete!"
 echo ""
 echo "SleepWatch should now be running in your menu bar (black lightning bolt icon)"
-echo "It will automatically start on login."
+echo "To start it at login, open the panel and turn on Settings > Launch at login."
 echo ""
 echo "To uninstall:"
-echo "  1. Go to System Settings → General → Login Items"
-echo "  2. Remove SleepWatch from the list"
-echo "  3. Delete /Applications/$APP_NAME"
+echo "  1. Turn off Launch at login in SleepWatch, then quit it"
+echo "  2. Delete /Applications/$APP_NAME"
 echo ""
 echo "Config file: ~/.sleepwatch.json"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

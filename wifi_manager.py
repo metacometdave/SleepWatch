@@ -1,85 +1,44 @@
-"""WiFi network management."""
-import subprocess
-import re
+"""WiFi power management.
+
+SleepWatch only switches the radio. macOS rejoins known networks by itself once
+WiFi is back on, and recent releases no longer report the network name to
+command-line tools, so there is no reconnect step here.
+"""
+from system import run
+
+NETWORKSETUP = '/usr/sbin/networksetup'
 
 
 class WiFiManager:
-    """Manages WiFi state and connections."""
+    """Reads and sets WiFi power."""
 
-    INTERFACE = 'en0'  # Default WiFi interface on most Macs
+    def __init__(self):
+        self._interface = None
 
-    @staticmethod
-    def get_power_state():
-        """Get current WiFi power state (True = on, False = off)."""
-        try:
-            result = subprocess.run(
-                ['networksetup', '-getairportpower', WiFiManager.INTERFACE],
-                capture_output=True,
-                text=True,
-                check=True
-            )
-            # Output format: "Wi-Fi Power (en0): On" or "Wi-Fi Power (en0): Off"
-            return 'On' in result.stdout
-        except subprocess.CalledProcessError:
-            return None
+    @property
+    def interface(self):
+        """The WiFi device name. Usually en0, but not on every Mac."""
+        if self._interface is None:
+            self._interface = self._find_interface()
+        return self._interface or 'en0'
 
     @staticmethod
-    def set_power(state):
-        """Set WiFi power state (True = on, False = off)."""
-        try:
-            subprocess.run(
-                ['networksetup', '-setairportpower', WiFiManager.INTERFACE, 'on' if state else 'off'],
-                check=True,
-                capture_output=True
-            )
-            return True
-        except subprocess.CalledProcessError:
-            return False
+    def _find_interface():
+        lines = (run([NETWORKSETUP, '-listallhardwareports'], timeout=2) or '').splitlines()
+        for port, device in zip(lines, lines[1:], strict=False):
+            if port.strip() in ('Hardware Port: Wi-Fi', 'Hardware Port: AirPort'):
+                return device.partition(':')[2].strip() or None
+        return None
 
-    @staticmethod
-    def get_current_network():
-        """Get currently connected WiFi network name (SSID)."""
-        try:
-            result = subprocess.run(
-                ['networksetup', '-getairportnetwork', WiFiManager.INTERFACE],
-                capture_output=True,
-                text=True,
-                check=True
-            )
-            # Output format: "Current Wi-Fi Network: NetworkName"
-            match = re.search(r'Current Wi-Fi Network: (.+)', result.stdout)
-            if match:
-                return match.group(1).strip()
-            return None
-        except subprocess.CalledProcessError:
-            return None
+    def get_power_state(self, timeout=2):
+        """True = on, False = off, None = unknown."""
+        # "Wi-Fi Power (en0): On"
+        output = run([NETWORKSETUP, '-getairportpower', self.interface], timeout)
+        state = (output or '').rpartition(':')[2].strip().lower()
+        return {'on': True, 'off': False}.get(state)
 
-    @staticmethod
-    def connect_to_network(ssid):
-        """Connect to a specific WiFi network."""
-        try:
-            subprocess.run(
-                ['networksetup', '-setairportnetwork', WiFiManager.INTERFACE, ssid],
-                check=True,
-                capture_output=True,
-                timeout=15
-            )
-            return True
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            return False
-
-    @staticmethod
-    def get_preferred_networks():
-        """Get list of preferred (saved) WiFi networks."""
-        try:
-            result = subprocess.run(
-                ['networksetup', '-listpreferredwirelessnetworks', WiFiManager.INTERFACE],
-                capture_output=True,
-                text=True,
-                check=True
-            )
-            # Skip the first line (header) and strip whitespace
-            networks = [line.strip() for line in result.stdout.split('\n')[1:] if line.strip()]
-            return networks
-        except subprocess.CalledProcessError:
-            return []
+    def set_power(self, state, timeout=3):
+        """Switch WiFi and confirm it took effect."""
+        run([NETWORKSETUP, '-setairportpower', self.interface, 'on' if state else 'off'], timeout)
+        # networksetup can exit 0 after printing an error, so check the result.
+        return self.get_power_state() is state

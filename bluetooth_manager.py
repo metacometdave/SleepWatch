@@ -1,141 +1,92 @@
-"""Bluetooth device management."""
-import subprocess
+"""Bluetooth power and device management.
+
+The installed app talks to macOS directly. When running from source, blueutil
+is preferred if present: macOS stops a program that uses Bluetooth without
+declaring why, and a bare Python interpreter doesn't declare it.
+"""
 import json
 import os
 import shutil
+import sys
 
-class BluetoothError(Exception):
-    """Bluetooth operation error."""
-    pass
+import native_bluetooth
+from config import is_address
+from system import run
+
+# Apps opened from Finder don't inherit the shell's PATH, so look where
+# Homebrew (Apple Silicon, Intel) and MacPorts install tools.
+TOOL_DIRS = ('/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin')
+
+
+def find_tool(name):
+    """Full path to a command-line tool, or None if it isn't installed."""
+    # Known folders first, so an unusual PATH can't swap in a different tool.
+    candidates = [os.path.join(d, name) for d in TOOL_DIRS] + [shutil.which(name)]
+    for path in candidates:
+        if path and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def connect_command(address):
+    """The command that runs this app again just to connect one device."""
+    resources = os.environ.get('RESOURCEPATH')
+    if resources and getattr(sys, 'frozen', False):
+        return [os.path.join(os.path.dirname(resources), 'MacOS', 'SleepWatch'), '--connect', address]
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sleepwatch.py')
+    return [sys.executable, script, '--connect', address]
+
 
 class BluetoothManager:
-    """Manages Bluetooth state and device connections."""
-    
-    @staticmethod
-    def is_brew_installed():
-        """Check if Homebrew is installed."""
-        return bool(shutil.which('brew'))
+    """Reads and sets Bluetooth state. Every method is safe if neither route works."""
+
+    def __init__(self, on_main=lambda work: work(), native=native_bluetooth):
+        self._on_main = on_main
+        self.native = None
+        bundled = bool(getattr(sys, 'frozen', False))
+        if (bundled or not find_tool('blueutil')) and native.is_available():
+            self.native = native
+
+    def is_available(self):
+        return bool(self.native or find_tool('blueutil'))
 
     @staticmethod
-    def is_blueutil_installed():
-        """Check if blueutil is installed and accessible."""
-        return bool(shutil.which('blueutil'))
-    
-    @staticmethod
-    def get_blueutil_path():
-        """Get the full path to blueutil."""
-        # Check common homebrew locations
-        paths = [
-            shutil.which('blueutil'),  # Check PATH first
-            '/usr/local/bin/blueutil',  # Intel Mac homebrew
-            '/opt/homebrew/bin/blueutil',  # Apple Silicon homebrew
-        ]
-        for path in paths:
-            if path and os.path.exists(path):
-                return path
-        return '/usr/local/bin/blueutil'  # fallback
+    def _blueutil(*args, timeout):
+        path = find_tool('blueutil')
+        return run([path, *args], timeout) if path else None
 
-    @staticmethod
-    def get_power_state():
-        """Get current Bluetooth power state (True = on, False = off)."""
-        blueutil = BluetoothManager.get_blueutil_path()
-        if not os.path.exists(blueutil):
-            raise BluetoothError("blueutil not installed")
-            
+    def get_power_state(self, timeout=2):
+        """True = on, False = off, None = unknown."""
+        if self.native:
+            return self.native.get_power()
+        output = self._blueutil('--power', timeout=timeout)
+        return {'1': True, '0': False}.get((output or '').strip())
+
+    def set_power(self, state, timeout=3):
+        """Switch Bluetooth and confirm it took effect."""
+        if self.native:
+            return self.native.set_power(state, timeout)
+        self._blueutil('--power', '1' if state else '0', timeout=timeout)
+        return self.get_power_state() is state
+
+    def get_paired_devices(self, timeout=5):
+        if self.native:
+            return self._on_main(self.native.paired_devices) or []
+        output = self._blueutil('--paired', '--format', 'json', timeout=timeout)
         try:
-            result = subprocess.run(
-                [blueutil, '--power'],
-                capture_output=True,
-                text=True,
-                encoding='utf-8',
-                check=True
-            )
-            return result.stdout.strip() == '1'
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            return None
-
-    @staticmethod
-    def set_power(state):
-        """Set Bluetooth power state (True = on, False = off)."""
-        blueutil = BluetoothManager.get_blueutil_path()
-        if not os.path.exists(blueutil):
-            raise BluetoothError("blueutil not installed")
-            
-        try:
-            subprocess.run(
-                [blueutil, '--power', '1' if state else '0'],
-                check=True,
-                capture_output=True
-            )
-            return True
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            return False
-
-    @staticmethod
-    def get_paired_devices():
-        """Get list of paired Bluetooth devices."""
-        blueutil = BluetoothManager.get_blueutil_path()
-        if not os.path.exists(blueutil):
-            raise BluetoothError("blueutil not installed")
-            
-        try:
-            result = subprocess.run(
-                [blueutil, '--paired', '--format', 'json'],
-                capture_output=True,
-                text=True,
-                encoding='utf-8',
-                check=True
-            )
-            devices = json.loads(result.stdout)
-            return devices
-        except (subprocess.CalledProcessError, FileNotFoundError, json.JSONDecodeError):
+            devices = json.loads(output or '[]')
+        except (ValueError, RecursionError):
             return []
+        if not isinstance(devices, list):
+            return []
+        return [d for d in devices if isinstance(d, dict) and is_address(d.get('address'))]
 
-    @staticmethod
-    def get_connected_devices():
-        """Get list of currently connected Bluetooth devices."""
-        devices = BluetoothManager.get_paired_devices()
-        return [d for d in devices if d.get('connected', False)]
+    def get_connected_devices(self, timeout=3):
+        return [d for d in self.get_paired_devices(timeout) if d.get('connected')]
 
-    @staticmethod
-    def connect_device(address):
-        """Connect to a specific Bluetooth device by address."""
-        try:
-            subprocess.run(
-                ['blueutil', '--connect', address],
-                check=True,
-                capture_output=True,
-                timeout=10
-            )
-            return True
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
+    def connect_device(self, address, timeout=15):
+        if not is_address(address):  # it becomes a command-line argument
             return False
-
-    @staticmethod
-    def disconnect_device(address):
-        """Disconnect a specific Bluetooth device by address."""
-        try:
-            subprocess.run(
-                ['blueutil', '--disconnect', address],
-                check=True,
-                capture_output=True
-            )
-            return True
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            return False
-
-    @staticmethod
-    def reconnect_favorites(favorite_addresses):
-        """Reconnect to favorite devices."""
-        if not BluetoothManager.get_power_state():
-            BluetoothManager.set_power(True)
-            # Give Bluetooth time to power on
-            import time
-            time.sleep(1)
-
-        success_count = 0
-        for address in favorite_addresses:
-            if BluetoothManager.connect_device(address):
-                success_count += 1
-
-        return success_count
+        if self.native:
+            return run(connect_command(address), timeout) is not None
+        return self._blueutil('--connect', address, timeout=timeout) is not None

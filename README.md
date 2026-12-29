@@ -5,54 +5,24 @@
 [![GitHub release](https://img.shields.io/github/v/release/metacometdave/SleepWatch)](https://github.com/metacometdave/SleepWatch/releases)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-A lightweight macOS menu bar app that automatically turns off WiFi and Bluetooth when your Mac goes to sleep, then reconnects to your favorite devices when it wakes up.
+A lightweight macOS menu bar app that automatically turns off WiFi and Bluetooth when your Mac goes to sleep, reconnects your devices when it wakes, and shows how much battery each sleep used.
 
 **Minimize battery drain when your MacBook lid is closed.**
 
 ## Features
 
-- 🔋 **Auto-disable radios on sleep** - WiFi and Bluetooth turn off when lid closes
-- 🔌 **Smart reconnection** - Auto-reconnect to favorite devices or most recent connections on wake
-- ⭐ **Favorite devices** - Mark your preferred Bluetooth devices for auto-reconnection
-- 📡 **WiFi management** - Automatically reconnect to your last WiFi network
-- 🚀 **Launch at login** - One-click toggle in the menu to start automatically at login
-- 🔄 **Auto-updates** - Automatic update checking with one-click downloads
-- 🪶 **Lightweight** - Pure Python, minimal resource usage (~20MB RAM)
-- 🎯 **Menu bar interface** - Simple, clean UI with status indicators
+- 🌙 **Sleep Report** - See the battery each sleep used and what woke your Mac
+- ⚖️ **Compare nights** - Leave the radios on every other night to measure your real savings
+- 🔋 **Radios off during sleep** - WiFi and Bluetooth turn off, then return to how you had them
+- ⭐ **Starred devices** - Reconnect your favorites, or whatever was connected last
+- 🚀 **Launch at login** - One switch in Settings
+- 🔄 **Update checks** - Tells you when a new version is out
 
 ## Why SleepWatch?
 
-By default, macOS keeps WiFi and Bluetooth partially active even when sleeping, causing significant battery drain. This app ensures true deep sleep by completely disabling radios when your lid closes.
+macOS can keep WiFi and Bluetooth partly active during sleep, and that can wake your Mac and use battery. How much depends on your Mac, network and devices, so SleepWatch measures it instead of promising a number. Turn on **Compare nights** and it shows battery used per hour with the radios off and on, once it has three sleeps of each.
 
-**Typical battery savings:** 1-2% overnight vs 10-20% without it.
-
-## Menu Preview
-
-```
-⚡️ SleepWatch
-├─ Status: WiFi: On | BT: On | MyNetwork
-├─ ────────────────────────
-├─ WiFi Control
-│  ├─ ✓ Disable WiFi on Sleep
-│  └─ ✓ Auto-reconnect WiFi
-├─ Bluetooth Control
-│  ├─ ✓ Disable Bluetooth on Sleep
-│  └─ ✓ Auto-reconnect Bluetooth
-├─ Favorite Devices
-│  ├─ ★ AirPods Pro
-│  ├─ ☆ Magic Mouse
-│  └─ ★ Keyboard
-├─ Reconnect Mode
-│  ├─ ✓ Favorites Only
-│  └─   Most Recent
-├─ ✓ Launch at Login
-├─ Hide Menu Bar Icon
-├─ ──────────────────────
-├─ Version 1.0.0
-├─ Check for Updates...
-├─ Refresh
-└─ Quit SleepWatch
-```
+Battery level is reported in whole percents, so only sleeps of an hour or more, on battery throughout, count toward the comparison.
 
 ## Installation
 
@@ -62,47 +32,26 @@ By default, macOS keeps WiFi and Bluetooth partially active even when sleeping, 
 2. **Unzip** the downloaded file
 3. **Move** `SleepWatch.app` to your `/Applications` folder
 4. **Launch** SleepWatch from Applications
-5. **Grant permissions** when macOS prompts for Accessibility access
+5. **Allow Bluetooth** if macOS asks
 
 That's it! The app will appear in your menu bar as a black lightning bolt icon
 
-### Prerequisites
+### Supported Macs
 
-Before installing, you need `blueutil` for Bluetooth control:
+| | Supported |
+|---|---|
+| **macOS** | 10.13 High Sierra and later |
+| **Chips** | Intel and Apple Silicon, in one app |
+| **Laptops** | Full Sleep Report, including battery use |
+| **Desktops** | Reports wakes instead of battery use |
 
-```bash
-# Install via Homebrew
-brew install blueutil
-```
+The installed app needs nothing else. On macOS 10.13, install the latest Safari update, because the panel is drawn by the same engine.
 
 ### Auto-start on Login
 
-**Method 1: Built-in Toggle (Easiest)**
-
-Once the app is in `/Applications`:
-1. Launch **SleepWatch**
-2. Click the **lightning bolt icon** in menu bar
-3. Click **"Launch at Login"** to enable
-4. Done! ✓ The checkmark shows it's enabled
-
-To disable, just click it again.
-
-**Method 2: Automated Installer**
-```bash
-# Download the repo, then run:
-./install-app.sh
-```
-This will:
-- Copy the app to `/Applications`
-- Add to login items automatically
-- Install dependencies (blueutil)
-- Launch the app
-
-**Method 3: Manual via System Settings**
-1. Move `SleepWatch.app` to `/Applications`
-2. Go to **System Settings → General → Login Items**
-3. Click the **+** button under "Open at Login"
-4. Select **SleepWatch** from Applications folder
+1. Move `SleepWatch.app` to `/Applications` and open it
+2. Click the menu bar icon and choose **Settings**
+3. Turn on **Launch at login**
 
 ### Install from Source
 
@@ -113,7 +62,7 @@ If you prefer to run from source:
 git clone https://github.com/metacometdave/SleepWatch.git
 cd SleepWatch
 
-# Install dependencies
+# Optional: when running from source, blueutil is the most reliable route to Bluetooth
 brew install blueutil
 
 # Create virtual environment and install Python packages
@@ -127,25 +76,15 @@ python sleepwatch.py
 
 ## Usage
 
-### Basic Setup
+Click the menu bar icon to open the panel.
 
-1. **Launch the app** - Click the lightning bolt icon in your menu bar
-2. **Enable controls** - Check "Disable WiFi on Sleep" and "Disable Bluetooth on Sleep"
-3. **Pick favorites** - Click on device names to toggle ★ (favorite) status
-4. **Choose mode:**
-   - **Favorites Only** - Reconnect only to starred devices
-   - **Most Recent** - Reconnect to whatever was connected before sleep
-
-### Menu Options
-
-| Option | Description |
+| Tab | What's there |
 |--------|-------------|
-| **Disable WiFi on Sleep** | Turn off WiFi when lid closes |
-| **Auto-reconnect WiFi** | Reconnect to last network on wake |
-| **Disable Bluetooth on Sleep** | Turn off Bluetooth when lid closes |
-| **Auto-reconnect Bluetooth** | Reconnect to devices on wake |
-| **★ Device Name** | Starred = favorite (will auto-reconnect) |
-| **☆ Device Name** | Not a favorite (click to star) |
+| **Report** | Your last seven sleeps of an hour or more. Swipe, use the arrow keys, or click a day. Each dot on the arc is a wake. |
+| **Devices** | Star the Bluetooth devices to reconnect, or switch to whatever was connected last |
+| **Settings** | What turns off during sleep, Compare nights, launch at login, updates, hide icon, quit |
+
+Right-click the icon for a quick way to quit.
 
 ## Configuration
 
@@ -155,22 +94,22 @@ Settings are stored in `~/.sleepwatch.json`:
 {
   "wifi_enabled": true,
   "bluetooth_enabled": true,
-  "auto_reconnect_wifi": true,
   "auto_reconnect_bluetooth": true,
   "favorite_devices": ["00:1A:7D:DA:71:13", "00:1B:3F:22:44:55"],
-  "last_wifi_network": "MyNetwork",
-  "reconnect_mode": "favorites"
+  "reconnect_mode": "favorites",
+  "compare_nights": false,
+  "hide_icon": false,
+  "check_updates_on_startup": true
 }
 ```
 
-You can edit this file directly if needed.
+Quit SleepWatch before editing this file. Sleep history is in `~/Library/Application Support/SleepWatch/` and never leaves your Mac.
 
 ## How It Works
 
-1. **Sleep Detection** - Uses macOS `NSWorkspaceWillSleepNotification` to detect when lid closes
-2. **Radio Control** - Calls `blueutil` and `networksetup` to toggle WiFi/Bluetooth
-3. **Wake Handling** - Uses `NSWorkspaceDidWakeNotification` to detect wake events
-4. **Smart Reconnection** - Restores WiFi and reconnects to favorite Bluetooth devices
+1. **Sleep** - On `NSWorkspaceWillSleepNotification`, SleepWatch notes the battery level and radio state, then turns the radios off before macOS sleeps
+2. **Wake** - On `NSWorkspaceDidWakeNotification`, it turns back on only what it turned off and reconnects your devices. macOS rejoins WiFi itself
+3. **Report** - It reads `pmset -g log` to find what woke the Mac in between
 
 ## Comparison to Alternatives
 
@@ -191,33 +130,22 @@ You can edit this file directly if needed.
 ## Troubleshooting
 
 ### App doesn't start
+
+See what it prints:
+
 ```bash
-# Check if blueutil is installed
-which blueutil
-
-# If not, install it
-brew install blueutil
-
-# Try running with verbose output
-python3 sleepwatch.py
+/Applications/SleepWatch.app/Contents/MacOS/SleepWatch --self-test
 ```
 
 ### Devices don't reconnect
-- Make sure "Auto-reconnect Bluetooth" is checked
-- Verify devices are starred (★) if using "Favorites Only" mode
+- Make sure **Reconnect Bluetooth devices** is on in Settings
+- Check that the device is starred, if you chose **Starred devices**
 - Check that devices are actually paired in System Settings
 
 ### WiFi doesn't turn off
-- Check that "Disable WiFi on Sleep" is enabled
-- Your WiFi interface might not be `en0` (rare) - check with:
-  ```bash
-  networksetup -listallhardwareports
-  ```
-
-### Permissions Issue
-SleepWatch needs accessibility permissions on newer macOS versions:
-1. Go to **System Settings → Privacy & Security → Accessibility**
-2. Add **Terminal** or **Python** to the allowed apps
+- Check that **Turn off Wi-Fi** is on in Settings
+- With **Compare nights** on, the radios stay on every other night
+- If your Mac requires an administrator to change WiFi power, SleepWatch can't switch it
 
 ## Development
 
@@ -225,14 +153,19 @@ SleepWatch needs accessibility permissions on newer macOS versions:
 
 ```
 sleepwatch/
-├── sleepwatch.py          # Main menu bar app
-├── bluetooth_manager.py     # Bluetooth device control
-├── wifi_manager.py          # WiFi network control
-├── sleep_watcher.py         # Sleep/wake event detection
-├── config.py                # Configuration management
-├── requirements.txt         # Python dependencies
-├── install.sh               # Auto-start installer
-└── README.md
+├── sleepwatch.py          # Menu bar icon, panel, and messages to the page
+├── ui/index.html          # The panel
+├── controller.py          # What happens on sleep and wake
+├── sleep_report.py        # Battery history and wake reasons
+├── sleep_watcher.py       # Sleep/wake notifications
+├── wifi_manager.py        # WiFi power
+├── bluetooth_manager.py   # Bluetooth power and devices
+├── native_bluetooth.py    # Bluetooth through macOS, with nothing to install
+├── update_csp.py          # Run after editing the panel's script
+├── check_bundle.py        # Confirms a build runs on old and new Macs
+├── login_item.py          # Launch at login
+├── config.py              # Settings
+└── tests/                 # python3 -m unittest discover tests
 ```
 
 ### Running from Source
@@ -249,15 +182,14 @@ pip install -r requirements.txt
 python sleepwatch.py
 ```
 
-### Building Standalone App (Optional)
+### Building the App
 
 ```bash
-# Install py2app
-pip3 install py2app
-
-# Create standalone .app bundle
-python3 setup.py py2app
+./build.sh           # for every supported Mac; needs Python 3.13 from python.org
+./build.sh --local   # for this Mac only, with any Python 3
 ```
+
+A release build stops if any part of the app wouldn't run on an older Mac or the other chip. GitHub Actions tests and builds every push, then opens the app on macOS 15 and 26, on Intel and Apple Silicon.
 
 ## Contributing
 
@@ -276,8 +208,8 @@ MIT License - see [LICENSE](LICENSE) file for details.
 ## Credits
 
 Built with:
-- [rumps](https://github.com/jaredks/rumps) - Ridiculously Uncomplicated macOS Python Statusbar apps
-- [blueutil](https://github.com/toy/blueutil) - CLI for Bluetooth on macOS
+- [PyObjC](https://github.com/ronaldoussoren/pyobjc) - Python bridge to macOS
+- [blueutil](https://github.com/toy/blueutil) - Bluetooth when running from source
 - macOS `networksetup` - Built-in WiFi management
 
 Inspired by [Bluesnooze](https://github.com/odlp/bluesnooze) but extended to handle WiFi and favorite device management.
@@ -286,29 +218,7 @@ Inspired by [Bluesnooze](https://github.com/odlp/bluesnooze) but extended to han
 
 ### Can I hide the menu bar icon?
 
-Yes! Two ways:
-
-**Option 1: Use the menu (easiest)**
-1. Click the lightning bolt icon
-2. Click **"Hide Menu Bar Icon"**
-3. Confirm
-
-**Option 2: Terminal command**
-```bash
-defaults write com.sleepwatch.app hideIcon -bool true && killall SleepWatch
-```
-
-The app continues running in the background even when hidden.
-
-### How can I restore the menu bar icon?
-
-Run this command in Terminal:
-
-```bash
-defaults delete com.sleepwatch.app hideIcon && killall SleepWatch
-```
-
-When you next relaunch the application, it should appear in the menu bar.
+Yes, in **Settings**. SleepWatch keeps running. To bring the icon back, open SleepWatch again while it's running. If you run from source, restart it with `python sleepwatch.py --show-icon`.
 
 ### Why can't this be distributed via the App Store?
 
@@ -316,7 +226,7 @@ SleepWatch uses system-level APIs to control WiFi and Bluetooth which requires s
 
 ### Can I customize which devices auto-reconnect?
 
-Yes! Use the menu to star (★) your favorite devices. Set the reconnect mode to "Favorites Only" and only starred devices will reconnect on wake.
+Yes. In **Devices**, choose **Starred devices** and star the ones you want.
 
 ### Does this work with third-party Bluetooth devices?
 
@@ -324,9 +234,7 @@ Yes! Any Bluetooth device that pairs with your Mac can be managed by SleepWatch.
 
 ### How do updates work?
 
-SleepWatch automatically checks for updates on startup (you'll get a notification if a new version is available). You can also manually check via the menu: **Check for Updates...**
-
-Updates are downloaded from GitHub Releases. The app will open your browser to the download page.
+SleepWatch checks GitHub at launch and shows a new version in **Settings**. Clicking it opens the releases page in your browser. SleepWatch never installs anything itself.
 
 ## Contributing
 

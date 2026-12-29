@@ -33,6 +33,8 @@ git push
 
 ### 4. Build the App
 
+Install Python 3.13 from [python.org](https://www.python.org/downloads/macos/) first. Homebrew's Python makes an app that only runs on Macs like yours.
+
 ```bash
 ./build.sh
 ```
@@ -86,14 +88,13 @@ After publishing:
 - [Other bug fix]
 
 ### Requirements
-- macOS 10.13 or later
-- blueutil (install via: `brew install blueutil`)
+- macOS 10.13 or later, Intel or Apple Silicon
 
 ## Installation
 
 Download `SleepWatch.zip`, unzip, and move to `/Applications`.
 
-For auto-start, use the built-in "Launch at Login" toggle in the menu.
+For auto-start, turn on Launch at login in Settings.
 ```
 
 ## Automation Ideas (Future)

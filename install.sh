@@ -49,6 +49,10 @@ echo "✅ Dependencies installed"
 echo ""
 echo "🚀 Setting up auto-start at login..."
 
+# A folder name may contain characters that mean something in XML
+xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+mkdir -p "$(dirname "$PLIST_PATH")" "$HOME/Library/Logs"
 cat > "$PLIST_PATH" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -58,17 +62,17 @@ cat > "$PLIST_PATH" << EOF
     <string>com.sleepwatch.app</string>
     <key>ProgramArguments</key>
     <array>
-        <string>$SCRIPT_DIR/venv/bin/python</string>
-        <string>$SCRIPT_DIR/sleepwatch.py</string>
+        <string>$(xml "$SCRIPT_DIR")/venv/bin/python</string>
+        <string>$(xml "$SCRIPT_DIR")/sleepwatch.py</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <false/>
     <key>StandardOutPath</key>
-    <string>$HOME/Library/Logs/sleepwatch.log</string>
+    <string>$(xml "$HOME")/Library/Logs/sleepwatch.log</string>
     <key>StandardErrorPath</key>
-    <string>$HOME/Library/Logs/sleepwatch.error.log</string>
+    <string>$(xml "$HOME")/Library/Logs/sleepwatch.error.log</string>
 </dict>
 </plist>
 EOF

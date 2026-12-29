@@ -1,73 +1,33 @@
-"""Sleep/wake event detection for macOS."""
-import threading
-from Foundation import NSWorkspace, NSNotificationCenter
+"""Sleep and wake notifications from macOS."""
+import objc
+from AppKit import NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification
+from Foundation import NSObject
 
 
-class SleepWatcher:
-    """Watches for system sleep and wake events using macOS NSWorkspace notifications."""
+class SleepWatcher(NSObject):
+    """Calls on_sleep and on_wake on the main thread.
 
-    def __init__(self, on_sleep=None, on_wake=None):
-        """
-        Initialize the sleep watcher.
+    macOS waits (up to 30 seconds) for sleep observers to return, so on_sleep
+    must do its work before returning, not in a background thread. on_wake must
+    return quickly.
+    """
 
-        Args:
-            on_sleep: Callback function to call when system goes to sleep
-            on_wake: Callback function to call when system wakes up
-        """
-        self.on_sleep = on_sleep
-        self.on_wake = on_wake
-        self.notification_center = None
-        self.workspace = None
-        self._running = False
+    @objc.python_method
+    def start(self, on_sleep, on_wake):
+        self._on_sleep = on_sleep
+        self._on_wake = on_wake
+        center = NSWorkspace.sharedWorkspace().notificationCenter()
+        center.addObserver_selector_name_object_(
+            self, 'systemWillSleep:', NSWorkspaceWillSleepNotification, None)
+        center.addObserver_selector_name_object_(
+            self, 'systemDidWake:', NSWorkspaceDidWakeNotification, None)
 
-    def start(self):
-        """Start watching for sleep/wake events."""
-        if self._running:
-            return
-
-        self._running = True
-
-        # Get shared workspace and notification center
-        self.workspace = NSWorkspace.sharedWorkspace()
-        self.notification_center = self.workspace.notificationCenter()
-
-        # Register for sleep notification
-        self.notification_center.addObserver_selector_name_object_(
-            self,
-            'systemWillSleep:',
-            'NSWorkspaceWillSleepNotification',
-            None
-        )
-
-        # Register for wake notification
-        self.notification_center.addObserver_selector_name_object_(
-            self,
-            'systemDidWake:',
-            'NSWorkspaceDidWakeNotification',
-            None
-        )
-
-        print("SleepWatcher started")
-
+    @objc.python_method
     def stop(self):
-        """Stop watching for sleep/wake events."""
-        if not self._running:
-            return
-
-        if self.notification_center:
-            self.notification_center.removeObserver_(self)
-
-        self._running = False
-        print("SleepWatcher stopped")
+        NSWorkspace.sharedWorkspace().notificationCenter().removeObserver_(self)
 
     def systemWillSleep_(self, notification):
-        """Called by macOS when system is about to sleep."""
-        if self.on_sleep and callable(self.on_sleep):
-            # Run callback in separate thread to not block notification
-            threading.Thread(target=self.on_sleep, daemon=True).start()
+        self._on_sleep()
 
     def systemDidWake_(self, notification):
-        """Called by macOS when system wakes from sleep."""
-        if self.on_wake and callable(self.on_wake):
-            # Run callback in separate thread to not block notification
-            threading.Thread(target=self.on_wake, daemon=True).start()
+        self._on_wake()

@@ -1,0 +1,4 @@
+-r requirements.txt
+py2app
+setuptools
+jaraco.text

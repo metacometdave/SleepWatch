@@ -12,6 +12,10 @@ if [ -z "$1" ]; then
 fi
 
 VERSION="$1"
+if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "❌ The version must look like 1.2.3"
+    exit 1
+fi
 TAG="v$VERSION"
 
 echo "🚀 Creating release for SleepWatch v$VERSION"
@@ -101,7 +105,7 @@ echo "1. Go to: https://github.com/metacometdave/SleepWatch/releases/new"
 echo "2. Select tag: $TAG"
 echo "3. Title: SleepWatch v$VERSION"
 echo "4. Upload: dist/SleepWatch.zip"
-echo "5. Write release notes and publish"
+echo "5. Write release notes, include the SHA-256 printed above, and publish"
 echo ""
 echo "The app's auto-updater will detect the new version automatically!"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

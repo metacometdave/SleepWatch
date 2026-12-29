@@ -1,38 +1,51 @@
 #!/bin/bash
-# Build script for SleepWatch.app
-
+# Build SleepWatch.app for Intel and Apple Silicon.
+# Usage: ./build.sh           a release build that runs on every supported Mac
+#        ./build.sh --local   a quick build for this Mac only, with any Python 3
 set -e
+cd "$(dirname "$0")"
 
-echo "🔨 Building SleepWatch.app..."
-
-# Clean previous builds
-rm -rf build dist
-
-# Activate virtual environment if it exists
-if [ -d "venv" ]; then
-    source venv/bin/activate
-else
-    echo "⚠️  Virtual environment not found. Creating one..."
-    python3 -m venv venv
-    source venv/bin/activate
-    pip install -r requirements.txt
-    pip install py2app jaraco.text
+# The app can only run where the Python inside it can. python.org's 3.13 and 3.12
+# support both chips back to macOS 10.13. Homebrew's Python supports one chip and
+# recent macOS only, and Python 3.14 needs macOS 10.15.
+PYTHON=""
+for version in 3.13 3.12; do
+    candidate="/Library/Frameworks/Python.framework/Versions/$version/bin/python$version"
+    if [ -x "$candidate" ]; then PYTHON="$candidate"; break; fi
+done
+if [ -z "$PYTHON" ]; then
+    if [ "$1" != "--local" ]; then
+        echo "❌ A release build needs Python 3.13 from python.org (the universal2 installer):"
+        echo "   https://www.python.org/downloads/macos/"
+        echo "   To build for this Mac only, run: ./build.sh --local"
+        exit 1
+    fi
+    PYTHON="$(command -v python3)"
 fi
 
-# Build the app
-echo "📦 Running py2app..."
-python setup.py py2app
+echo "🔨 Building with $PYTHON"
+rm -rf build dist .build-venv
+"$PYTHON" -m venv .build-venv
+source .build-venv/bin/activate
+if [ "$1" = "--local" ]; then
+    pip install -q -r requirements-build.in
+else
+    # Checksums stop a tampered or swapped package from getting into a release.
+    pip install -q --require-hashes --only-binary :all: -r requirements-build.txt
+fi
+python setup.py -q py2app
 
-# Create distributable zip
-echo "📦 Creating distribution package..."
+if [ "$1" != "--local" ]; then
+    python check_bundle.py dist/SleepWatch.app
+fi
 
-cd dist
-zip -r SleepWatch.zip SleepWatch.app -x "*.DS_Store"
-cd ..
+# Apple Silicon only runs signed code. "-" is a free local signature.
+codesign --force --deep --sign - dist/SleepWatch.app
+codesign --verify --deep --strict dist/SleepWatch.app
 
-echo "✅ Build complete!"
-echo "📁 App bundle: dist/SleepWatch.app"
-echo "📦 Distribution: dist/SleepWatch.zip ($(du -h dist/SleepWatch.zip | cut -f1))"
-echo ""
-echo "To test the app, run:"
-echo "  open dist/SleepWatch.app"
+# ditto keeps the links inside the app. Plain zip breaks them, and the signature too.
+ditto -c -k --keepParent dist/SleepWatch.app dist/SleepWatch.zip
+
+echo "✅ dist/SleepWatch.app"
+echo "📦 dist/SleepWatch.zip ($(du -h dist/SleepWatch.zip | cut -f1))"
+echo "🔒 SHA-256: $(shasum -a 256 dist/SleepWatch.zip | cut -d' ' -f1)"
