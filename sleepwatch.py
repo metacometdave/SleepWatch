@@ -13,13 +13,23 @@ import sys
 import threading
 import time
 
+if __name__ == '__main__' and sys.argv[1:2] == ['--connect']:
+    # A short-lived copy of the app that connects one Bluetooth device and exits.
+    import native_bluetooth
+    try:
+        connected = native_bluetooth.connect(sys.argv[2])
+    except Exception as e:
+        print(f'Could not connect: {e}')
+        connected = False
+    os._exit(0 if connected else 1)
+
 import objc
 from AppKit import (
     NSApplication, NSApplicationActivationPolicyAccessory, NSEventMaskLeftMouseUp,
     NSEventMaskRightMouseUp, NSEventTypeRightMouseUp, NSImage, NSMenu, NSMenuItem, NSPopover,
     NSPopoverBehaviorTransient, NSSquareStatusItemLength, NSStatusBar, NSView, NSViewController,
 )
-from Foundation import NSURL, NSMakeRect, NSMakeSize, NSMinYEdge, NSObject
+from Foundation import NSURL, NSMakeRect, NSMakeSize, NSMinYEdge, NSObject, NSThread
 from PyObjCTools import AppHelper
 from WebKit import WKWebView, WKWebViewConfiguration
 
@@ -27,7 +37,7 @@ import login_item
 from bluetooth_manager import BluetoothManager
 from config import DATA_DIR, Config
 from controller import SleepController
-from sleep_report import SleepHistory
+from sleep_report import SleepHistory, read_battery
 from sleep_watcher import SleepWatcher
 from update_checker import check_for_updates
 from version import GITHUB_REPO_URL, __version__
@@ -45,6 +55,23 @@ def in_background(work, *args):
     threading.Thread(target=work, args=args, daemon=True).start()
 
 
+def on_main(work, timeout=5):
+    """Run work on the main thread and return its result, or None if it's too slow."""
+    if NSThread.isMainThread():
+        return work()
+    done, result = threading.Event(), []
+
+    def call():
+        try:
+            result.append(work())
+        finally:
+            done.set()
+
+    AppHelper.callAfter(call)
+    done.wait(timeout)
+    return result[0] if result else None
+
+
 def open_url(url):
     subprocess.Popen(['/usr/bin/open', url])
 
@@ -54,15 +81,18 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
     def applicationDidFinishLaunching_(self, notification):
         self.config = Config()
         self.wifi = WiFiManager()
-        self.bluetooth = BluetoothManager()
+        self.bluetooth = BluetoothManager(on_main)
         self.history = SleepHistory()
         self.controller = SleepController(self.config, self.wifi, self.bluetooth, self.history)
-        self.hardware = {'wifi': None, 'bluetooth': None, 'devices': []}
+        self.hardware = {'wifi': None, 'bluetooth': None, 'devices': [], 'battery': True}
         self.update = {'status': 'idle', 'version': None, 'url': None}
         self.page_ready = False
 
         self.build_status_item()
         self.build_panel()
+        if '--self-test' in sys.argv:
+            AppHelper.callLater(30, self.finish_self_test, None)
+            return
 
         self.watcher = SleepWatcher.alloc().init()
         self.watcher.start(self.controller.on_sleep, self.woke)
@@ -97,8 +127,9 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
     def build_status_item(self):
         self.item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSSquareStatusItemLength)
         button = self.item.button()
-        image = NSImage.alloc().initWithContentsOfFile_(os.path.join(RESOURCES, 'icon.png'))
+        image = NSImage.alloc().initWithContentsOfFile_(os.path.join(RESOURCES, 'icon@2x.png'))
         if image:
+            image.setSize_(NSMakeSize(22, 22))  # 44 pixels, so it's sharp on Retina displays
             image.setTemplate_(True)
             button.setImage_(image)
         else:
@@ -191,6 +222,7 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
             'wifi': self.wifi.get_power_state(),
             'bluetooth': self.bluetooth.get_power_state(),
             'devices': self.bluetooth.get_paired_devices(),
+            'battery': read_battery() is not None,
         }
         AppHelper.callAfter(self.push_state, hardware)
 
@@ -210,8 +242,9 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
             'settings': {k: self.config.get(k) for k in SWITCHES + ('reconnect_mode',)},
             'radios': {'wifi': self.hardware['wifi'], 'bluetooth': self.hardware['bluetooth']},
             'devices': devices,
-            'blueutil': {'installed': self.bluetooth.is_installed(),
-                         'brew': bool(self.bluetooth.brew_path())},
+            'battery': self.hardware['battery'],
+            'bluetooth_ready': self.bluetooth.is_available(),
+            'brew': bool(self.bluetooth.brew_path()),
             'nights': self.history.recent(),
             'compare': self.history.compare(),
             'login': login_item.status(),
@@ -224,6 +257,9 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
         if action == 'ready':
             self.page_ready = True
             self.push_state()
+            if '--self-test' in sys.argv:
+                self.open_panel()
+                AppHelper.callLater(3, self.self_test)
         elif action == 'set' and value['key'] in SWITCHES:
             self.config.set(str(value['key']), bool(value['on']))
         elif action == 'mode' and value in ('favorites', 'last'):
@@ -256,7 +292,7 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
     def set_login(self, on):
         status = login_item.set_enabled(on)
         if status == 'unavailable':
-            self.call_page('toast', 'Needs macOS 13 and the installed app')
+            self.call_page('toast', 'Move SleepWatch to Applications first')
         elif on and status != 'on':
             login_item.open_settings()
             self.call_page('toast', 'Turn on SleepWatch in Login Items')
@@ -291,6 +327,22 @@ class AppDelegate(NSObject, protocols=[objc.protocolNamed('WKScriptMessageHandle
             AppHelper.callAfter(self.set_update, 'available', version, url)
         else:
             AppHelper.callAfter(self.set_update, 'current')
+
+    # Used by automated builds: open the panel for real, then exit 0 if it drew.
+
+    @objc.python_method
+    def self_test(self):
+        self.web.evaluateJavaScript_completionHandler_(
+            "document.querySelectorAll('#settings .row').length",
+            lambda rows, error: self.finish_self_test(rows))
+
+    @objc.python_method
+    def finish_self_test(self, rows):
+        ok = bool(rows) and self.popover.isShown()
+        print(f'Self-test {"passed" if ok else "failed"}: {rows} rows, '
+              f'Bluetooth {"direct" if self.bluetooth.native else "not direct"}, '
+              f'login {login_item.status()}', flush=True)
+        os._exit(0 if ok else 1)
 
     @objc.python_method
     def quit(self):

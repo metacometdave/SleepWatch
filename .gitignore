@@ -48,3 +48,4 @@ config.json
 
 # Package files
 package-lock.json
+.build-venv/

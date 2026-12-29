@@ -23,10 +23,12 @@ NIGHTS_NEEDED = 3         # per side, before showing a comparison
 
 # First match wins, so specific reasons come before general ones.
 WAKE_REASONS = (
+    # Intel Macs name the source ("EC.LidOpen", "ARPT"); Apple Silicon adds words ("lid", "wifibt").
     ('Power adapter', r'acattach|acdetach|charger|adapter'),
-    ('Lid or keyboard', r'\blid\b|clamshell|useractivity|user activity|\bhid\b|pwrbtn|power button|trackpad|keyboard'),
-    ('Wi-Fi or Bluetooth', r'wifi|wlan|arpt|airport|bluetooth|\bbt\b|bt[._-]|tcpkeepalive|\ben\d'),
-    ('USB device', r'usb|xhc'),
+    ('Lid or keyboard', r'\blid|clamshell|user ?activity|\bhid\b|pwrb|power ?button|trackpad|keyboard'),
+    ('Wi-Fi or Bluetooth', r'wifi|wlan|arpt|airport|bluetooth|\bbt\b|bt[._-]|tcpkeepalive'),
+    ('Wired network', r'\bgige|enet|ethernet|\ben\d'),
+    ('USB device', r'usb|\b[xeuo]hc'),
     ('Scheduled by macOS', r'rtc|maintenance|sleepservice|alarm|timer'),
 )
 

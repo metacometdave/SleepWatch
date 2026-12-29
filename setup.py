@@ -18,12 +18,14 @@ OPTIONS = {
         'CFBundleIdentifier': 'com.sleepwatch.app',
         'CFBundleVersion': __version__,
         'CFBundleShortVersionString': __version__,
-        'LSMinimumSystemVersion': '11.0',
+        'LSMinimumSystemVersion': '10.13',
         'LSUIElement': True,  # menu bar only, no Dock icon
         'NSHumanReadableCopyright': 'MIT License',
         'NSHighResolutionCapable': True,
-        # macOS stops blueutil if the app that runs it doesn't declare this.
+        # macOS stops an app that uses Bluetooth without declaring why.
         'NSBluetoothAlwaysUsageDescription':
+            'SleepWatch turns Bluetooth off while your Mac sleeps and reconnects your devices.',
+        'NSBluetoothPeripheralUsageDescription':  # the same, for macOS 10.15
             'SleepWatch turns Bluetooth off while your Mac sleeps and reconnects your devices.',
     },
     'includes': ['AppKit', 'Foundation', 'WebKit', 'ServiceManagement', 'PyObjCTools.AppHelper'],
@@ -33,6 +35,6 @@ setup(
     name='SleepWatch',
     version=__version__,
     app=['sleepwatch.py'],
-    data_files=[('', ['icon.png']), ('ui', ['ui/index.html'])],
+    data_files=[('', ['icon.png', 'icon@2x.png']), ('ui', ['ui/index.html'])],
     options={'py2app': OPTIONS},
 )

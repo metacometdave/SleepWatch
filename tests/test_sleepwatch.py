@@ -4,11 +4,13 @@ import sys
 import tempfile
 import unittest
 from datetime import datetime
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import bluetooth_manager
+import login_item
 import sleep_report
 import wifi_manager
 from config import Config
@@ -164,6 +166,21 @@ class ReportTest(unittest.TestCase):
             {'label': 'Wi-Fi or Bluetooth', 'count': 1}])
         self.assertEqual(len(wakes['times']), 3)
 
+    def test_wake_reasons_on_intel_and_apple_silicon(self):
+        for reason, label in {
+            'EC.LidOpen/Lid Open': 'Lid or keyboard',
+            'EC.PowerButton/': 'Lid or keyboard',
+            'smc.70070000 lid SMC.OutboxNotEmpty/HID Activity': 'Lid or keyboard',
+            'EC.ACAttach/Maintenance': 'Power adapter',
+            'ARPT/Network': 'Wi-Fi or Bluetooth',
+            'GIGE/Network': 'Wired network',
+            'XHC1/HID': 'Lid or keyboard',
+            'EHC2': 'USB device',
+            'RTC/Maintenance': 'Scheduled by macOS',
+            '': 'Other',
+        }.items():
+            self.assertEqual(sleep_report.classify_wake(reason), label, reason)
+
     def test_charging_hides_drain(self):
         pending = {'time': 0, 'battery': {'percent': 50, 'plugged': False}, 'radios': 'off'}
         for after in ({'percent': 60, 'plugged': False}, {'percent': 50, 'plugged': True}, None):
@@ -190,12 +207,40 @@ class ReportTest(unittest.TestCase):
 
 
 class ToolsTest(unittest.TestCase):
+    def test_panel_avoids_syntax_older_macs_cannot_read(self):
+        page = (Path(__file__).parent.parent / 'ui' / 'index.html').read_text(encoding='utf-8')
+        script = page[page.index('<script>'):]
+        for newer in ('?.', '??', '.inert', '.at(', 'replaceAll', 'structuredClone'):
+            self.assertNotIn(newer, script)
+        self.assertNotRegex(page, r'[;{ ]gap:|offset-path|inset:')
+
+    def test_installed_app_needs_no_extra_tool(self):
+        native = mock.Mock()
+        native.is_available.return_value = True
+        native.paired_devices.return_value = [
+            {'name': 'A', 'address': 'a', 'connected': True},
+            {'name': 'B', 'address': 'b', 'connected': False}]
+        with mock.patch.object(bluetooth_manager, 'find_tool', return_value=None):
+            bt = bluetooth_manager.BluetoothManager(native=native)
+            self.assertTrue(bt.is_available())
+            self.assertEqual([d['address'] for d in bt.get_connected_devices()], ['a'])
+
+    def test_login_agent_on_older_macos(self):
+        with tempfile.TemporaryDirectory() as folder:
+            agent = Path(folder) / 'LaunchAgents' / 'x.plist'
+            with mock.patch.object(login_item, 'SMAppService', None), \
+                 mock.patch.object(login_item, 'AGENT', agent), \
+                 mock.patch.object(login_item, 'app_path', return_value='/Applications/SleepWatch.app'):
+                self.assertEqual(login_item.status(), 'off')
+                self.assertEqual(login_item.set_enabled(True), 'on')
+                self.assertEqual(login_item.set_enabled(False), 'off')
+
     def test_finds_homebrew_tools_outside_path(self):
         with tempfile.TemporaryDirectory() as folder:
             tool = os.path.join(folder, 'blueutil')
             with open(tool, 'w'):
                 os.chmod(tool, 0o755)
-            with mock.patch.object(bluetooth_manager, 'HOMEBREW_DIRS', (folder,)), \
+            with mock.patch.object(bluetooth_manager, 'TOOL_DIRS', (folder,)), \
                  mock.patch.object(bluetooth_manager.shutil, 'which', return_value=None):
                 self.assertEqual(bluetooth_manager.find_tool('blueutil'), tool)
 

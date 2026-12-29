@@ -1,7 +1,7 @@
 # Quick Start
 
 1. Click the SleepWatch icon in the menu bar.
-2. In **Devices**, star what should reconnect after waking. If Bluetooth needs `blueutil`, the panel offers to install it.
+2. In **Devices**, star what should reconnect after waking. If macOS asks to allow Bluetooth, allow it.
 3. In **Settings**, turn on **Launch at login**.
 4. To measure your savings, choose **Start comparing** in **Report**.
 

@@ -18,27 +18,6 @@ if [ ! -d "$APP_SOURCE" ]; then
     exit 1
 fi
 
-# Check for blueutil
-if ! command -v blueutil &> /dev/null; then
-    echo "⚠️  blueutil not found. Installing via Homebrew..."
-    if command -v brew &> /dev/null; then
-        brew install blueutil
-        echo "✅ blueutil installed"
-    else
-        echo "⚠️  Homebrew not found."
-        echo "   You'll need to install blueutil manually:"
-        echo "   brew install blueutil"
-        echo ""
-        read -p "Continue anyway? (y/n) " -n 1 -r
-        echo
-        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-            exit 1
-        fi
-    fi
-else
-    echo "✅ blueutil found"
-fi
-
 # Copy app to Applications
 echo ""
 echo "📦 Installing $APP_NAME..."
@@ -54,7 +33,7 @@ if [ -d "$APP_DEST" ]; then
     fi
 fi
 
-cp -R "$APP_SOURCE" "$APP_DEST"
+ditto "$APP_SOURCE" "$APP_DEST"
 echo "✅ Copied to /Applications"
 
 # Launch the app

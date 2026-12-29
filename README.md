@@ -15,7 +15,7 @@ A lightweight macOS menu bar app that automatically turns off WiFi and Bluetooth
 - ⚖️ **Compare nights** - Leave the radios on every other night to measure your real savings
 - 🔋 **Radios off during sleep** - WiFi and Bluetooth turn off, then return to how you had them
 - ⭐ **Starred devices** - Reconnect your favorites, or whatever was connected last
-- 🚀 **Launch at login** - One switch in Settings (macOS 13 and later)
+- 🚀 **Launch at login** - One switch in Settings
 - 🔄 **Update checks** - Tells you when a new version is out
 
 ## Why SleepWatch?
@@ -36,22 +36,22 @@ Battery level is reported in whole percents, so only sleeps of an hour or more, 
 
 That's it! The app will appear in your menu bar as a black lightning bolt icon
 
-### Prerequisites
+### Supported Macs
 
-Bluetooth control needs `blueutil`. SleepWatch can install it for you from the Devices tab, or you can run:
+| | Supported |
+|---|---|
+| **macOS** | 10.13 High Sierra and later |
+| **Chips** | Intel and Apple Silicon, in one app |
+| **Laptops** | Full Sleep Report, including battery use |
+| **Desktops** | Reports wakes instead of battery use |
 
-```bash
-# Install via Homebrew
-brew install blueutil
-```
+The installed app needs nothing else. On macOS 10.13, install the latest Safari update, because the panel is drawn by the same engine.
 
 ### Auto-start on Login
 
 1. Move `SleepWatch.app` to `/Applications` and open it
 2. Click the menu bar icon and choose **Settings**
 3. Turn on **Launch at login**
-
-On macOS 11 and 12, add SleepWatch to your login items by hand.
 
 ### Install from Source
 
@@ -62,7 +62,7 @@ If you prefer to run from source:
 git clone https://github.com/metacometdave/SleepWatch.git
 cd SleepWatch
 
-# Install dependencies
+# Optional: when running from source, blueutil is the most reliable route to Bluetooth
 brew install blueutil
 
 # Create virtual environment and install Python packages
@@ -130,15 +130,11 @@ Quit SleepWatch before editing this file. Sleep history is in `~/Library/Applica
 ## Troubleshooting
 
 ### App doesn't start
+
+See what it prints:
+
 ```bash
-# Check if blueutil is installed
-which blueutil
-
-# If not, install it
-brew install blueutil
-
-# Try running with verbose output
-python3 sleepwatch.py
+/Applications/SleepWatch.app/Contents/MacOS/SleepWatch --self-test
 ```
 
 ### Devices don't reconnect
@@ -164,6 +160,8 @@ sleepwatch/
 ├── sleep_watcher.py       # Sleep/wake notifications
 ├── wifi_manager.py        # WiFi power
 ├── bluetooth_manager.py   # Bluetooth power and devices
+├── native_bluetooth.py    # Bluetooth through macOS, with nothing to install
+├── check_bundle.py        # Confirms a build runs on old and new Macs
 ├── login_item.py          # Launch at login
 ├── config.py              # Settings
 └── tests/                 # python3 -m unittest discover tests
@@ -183,15 +181,14 @@ pip install -r requirements.txt
 python sleepwatch.py
 ```
 
-### Building Standalone App (Optional)
+### Building the App
 
 ```bash
-# Install py2app
-pip3 install py2app
-
-# Create standalone .app bundle
-python3 setup.py py2app
+./build.sh           # for every supported Mac; needs Python 3.13 from python.org
+./build.sh --local   # for this Mac only, with any Python 3
 ```
+
+A release build stops if any part of the app wouldn't run on an older Mac or the other chip. GitHub Actions builds every push and opens the app on macOS 15 and 26, on Intel and Apple Silicon.
 
 ## Contributing
 
@@ -211,7 +208,7 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 Built with:
 - [PyObjC](https://github.com/ronaldoussoren/pyobjc) - Python bridge to macOS
-- [blueutil](https://github.com/toy/blueutil) - CLI for Bluetooth on macOS
+- [blueutil](https://github.com/toy/blueutil) - Bluetooth when running from source
 - macOS `networksetup` - Built-in WiFi management
 
 Inspired by [Bluesnooze](https://github.com/odlp/bluesnooze) but extended to handle WiFi and favorite device management.

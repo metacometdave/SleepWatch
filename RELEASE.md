@@ -33,6 +33,8 @@ git push
 
 ### 4. Build the App
 
+Install Python 3.13 from [python.org](https://www.python.org/downloads/macos/) first. Homebrew's Python makes an app that only runs on Macs like yours.
+
 ```bash
 ./build.sh
 ```
@@ -86,8 +88,7 @@ After publishing:
 - [Other bug fix]
 
 ### Requirements
-- macOS 11 or later (Launch at login needs macOS 13)
-- blueutil (install via: `brew install blueutil`)
+- macOS 10.13 or later, Intel or Apple Silicon
 
 ## Installation
 

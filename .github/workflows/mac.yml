@@ -1,0 +1,38 @@
+name: Mac build
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install python.org Python (both chips, macOS 10.13 and later)
+        run: |
+          curl -fsSLo python.pkg https://www.python.org/ftp/python/3.13.9/python-3.13.9-macos11.pkg
+          pkgutil --check-signature python.pkg
+          sudo installer -pkg python.pkg -target /
+      - run: python3 -m unittest discover tests
+      - run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SleepWatch
+          path: dist/SleepWatch.zip
+
+  open-the-app:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SleepWatch
+      - run: ditto -x -k SleepWatch.zip .
+      - run: ./SleepWatch.app/Contents/MacOS/SleepWatch --self-test

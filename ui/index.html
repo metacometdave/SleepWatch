@@ -6,6 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>SleepWatch</title>
 <style>
+/* Must work back to Safari 13, the newest on macOS 10.13: no flex gap, no ?. or ??,
+   no inert, no motion paths. Tests check the script. */
 /* The sky is always night; the controls below follow the Mac's appearance. */
 :root {
   color-scheme: light dark;
@@ -34,7 +36,9 @@ h2 { font-size: 13px; font-weight: 650; }
 
 /* Views slide side by side */
 #track { flex: 1; min-height: 0; display: flex; width: 300%; transition: transform .52s var(--glide); }
-.view { width: 360px; height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.view { width: 360px; height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  visibility: hidden; transition: visibility 0s .52s; }
+.view.on { visibility: visible; transition: none; }
 .view::-webkit-scrollbar, #nights::-webkit-scrollbar { display: none; }
 .pad { padding: 18px 18px 22px; }
 
@@ -52,16 +56,11 @@ h2 { font-size: 13px; font-weight: 650; }
 #sky { position: relative; height: 318px; color: #fff; background: linear-gradient(#0b1e2f, var(--night) 55%, #1b4157); }
 #nights { display: flex; height: 246px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .night { position: relative; flex: 0 0 360px; scroll-snap-align: center; scroll-snap-stop: always; }
-.night svg { position: absolute; inset: 0; width: 360px; height: 246px; overflow: visible; }
+.night svg { position: absolute; top: 0; left: 0; width: 360px; height: 246px; overflow: visible; }
 .arc { fill: none; stroke: rgba(255,255,255,.2); stroke-width: 2; stroke-linecap: round; }
-.trail { fill: none; stroke: var(--moon); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1;
-  transition: stroke-dashoffset 0s .3s; }
-.moon { offset-path: path("M34 190 C74 22 286 22 326 190"); offset-distance: 0%; offset-rotate: 0deg; fill: var(--moon);
-  filter: drop-shadow(0 0 9px rgba(246,238,219,.6)); transition: offset-distance 0s .3s; }
-@supports not (offset-distance: 1%) { .moon { display: none; } }
+.trail { fill: none; stroke: var(--moon); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.moon { fill: var(--moon); filter: drop-shadow(0 0 9px rgba(246,238,219,.6)); }
 .wake { fill: var(--night); stroke: var(--moon); stroke-width: 1.75; opacity: 0; transition: opacity .3s; }
-.active .trail { stroke-dashoffset: 0; transition: stroke-dashoffset 1.3s var(--glide) .12s; }
-.active .moon { offset-distance: 100%; transition: offset-distance 1.3s var(--glide) .12s; }
 .active .wake { opacity: 1; transition-delay: calc(.3s + var(--at) * .7s); }
 .night-text { position: absolute; left: 70px; right: 70px; top: 94px; text-align: center; }
 .night-text h1 { font-size: 13px; font-weight: 550; color: var(--sky-soft); letter-spacing: 0; }
@@ -70,10 +69,10 @@ h2 { font-size: 13px; font-weight: 650; }
 .end { position: absolute; top: 204px; font-size: 12px; line-height: 1.35; color: var(--sky-soft); }
 .end b { display: block; color: #fff; font-weight: 600; font-size: 13px; }
 .end:last-child { right: 18px; text-align: end; } .end.first { left: 18px; }
-#strip { position: absolute; left: 60px; right: 60px; bottom: 12px; height: 50px; display: flex; justify-content: center; gap: 4px; }
-#strip button { flex: 0 1 30px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
+#strip { position: absolute; left: 60px; right: 60px; bottom: 12px; height: 50px; display: flex; justify-content: center; }
+#strip button { flex: 0 1 30px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; margin: 0 2px;
   font-size: 11px; line-height: 1; color: var(--sky-soft); }
-#strip i { width: 12px; border-radius: 4px 4px 1px 1px; background: var(--c); opacity: .6; transform-origin: bottom;
+#strip i { width: 12px; margin-bottom: 4px; border-radius: 4px 4px 1px 1px; background: var(--c); opacity: .6; transform-origin: bottom;
   transition: opacity .25s, transform .4s var(--spring); }
 #strip i.none { background: none; box-shadow: inset 0 0 0 1.5px var(--sky-soft); }
 #strip [aria-current=true] { color: #fff; font-weight: 650; }
@@ -81,7 +80,7 @@ h2 { font-size: 13px; font-weight: 650; }
 
 /* Rows */
 section + section, #detail:not(:empty) + section { margin-top: 24px; }
-.fact { display: flex; gap: 10px; align-items: baseline; margin-bottom: 18px; }
+.fact { margin-bottom: 18px; }
 .bar { margin-top: 9px; }
 .bar p { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .bar b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -90,8 +89,8 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   animation: grow .7s var(--glide); }
 @keyframes grow { from { transform: scaleX(0); } }
 .list { margin-top: 8px; border-top: 1px solid var(--line); }
-.row { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.row > span:first-child { flex: 1; min-width: 0; }
+.row { width: 100%; min-height: 46px; display: flex; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row > span:first-child { flex: 1; min-width: 0; margin-right: 12px; }
 .row small { display: block; font-size: 12px; color: var(--soft); line-height: 1.35; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .switch { flex: none; width: 38px; height: 23px; border-radius: 12px; background: var(--line); padding: 2px; transition: background .25s; }
@@ -142,13 +141,27 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
 {
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const send = (action, value) => window.webkit?.messageHandlers?.sleepwatch?.postMessage({ action, value: value ?? null });
+  const send = (action, value) => {
+    const app = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.sleepwatch;
+    if (app) app.postMessage({ action, value: value === undefined ? null : value });
+  };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const day = (t, o) => new Date(t * 1000).toLocaleDateString([], o);
   const html = {}; // last markup per container, so an unchanged part never re-animates
 
-  let state = null, night = 0, tab = 0, toastTimer;
+  let state = null, night = 0, tab = 0, toastTimer, moonFrame, slideFrame;
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ease = t => 1 - Math.pow(1 - t, 3.4);
+
+  // Calls step(0..1, eased) each frame. keep() gets each frame's id, so it can be cancelled.
+  function animate(ms, step, keep) {
+    if (calm()) return step(1);
+    const start = performance.now();
+    const tick = now => { const t = Math.min(1, Math.max(0, (now - start) / ms)); step(ease(t)); if (t < 1) keep(requestAnimationFrame(tick)); };
+    step(0);
+    keep(requestAnimationFrame(tick));
+  }
 
   // Replace a container only when its markup changed, and keep keyboard focus.
   function put(id, markup) {
@@ -156,7 +169,8 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
     html[id] = markup;
     const key = $(id).contains(document.activeElement) && document.activeElement.dataset.key;
     $(id).innerHTML = markup;
-    if (key) $(id).querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+    const again = key && $(id).querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (again) again.focus();
     return true;
   }
 
@@ -183,15 +197,17 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   const ARC = 'M34 190 C74 22 286 22 326 190';
 
   function nightSlide(s) {
-    const wakes = (s.wakes?.times ?? []).slice(0, 60).map(t => {
+    const wakes = (s.wakes ? s.wakes.times : []).slice(0, 60).map(t => {
       const at = (t - s.start) / (s.end - s.start), [x, y] = onArc(at);
       return `<circle class="wake" style="--at:${at.toFixed(3)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"/>`;
     }).join('');
-    const main = s.drain !== null ? `<div class="big">${s.drain}%</div>battery used in ${length(s)}`
-      : `<div class="big words">${s.from === null ? 'No battery' : 'Plugged in'}</div>asleep for ${length(s)}`;
+    const count = s.wakes ? s.wakes.times.length : null;
+    const main = !state.battery && count !== null ? `<div class="big">${count}</div>${count === 1 ? 'wake' : 'wakes'} in ${length(s)}`
+      : s.drain !== null ? `<div class="big">${s.drain}%</div>battery used in ${length(s)}`
+      : `<div class="big words">${!state.battery ? 'Asleep' : s.from === null ? 'Not measured' : 'Plugged in'}</div>${state.battery ? 'asleep for' : 'for'} ${length(s)}`;
     const end = (name, t, level) => `<div class="end ${name}"><b>${clock(t)}</b>${level === null ? '' : level + '% charge'}</div>`;
     return `<div class="night"><svg aria-hidden="true"><path class="arc" d="${ARC}"/><path class="trail" pathLength="1" d="${ARC}"/>${wakes}
-      <circle class="moon" r="9"/></svg><div class="night-text"><h1>${title(s)}</h1>${main}</div>
+      <circle class="moon" cx="326" cy="190" r="9"/></svg><div class="night-text"><h1>${title(s)}</h1>${main}</div>
       ${end('first', s.start, s.from)}${end('', s.end, s.to)}</div>`;
   }
 
@@ -199,30 +215,56 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
 
   function renderNights() {
     const list = state.nights;
-    const empty = `<div class="night active"><svg aria-hidden="true"><path class="arc" d="${ARC}"/><circle class="moon" r="9"/></svg>
+    const empty = `<div class="night active"><svg aria-hidden="true"><path class="arc" d="${ARC}"/><circle class="moon" cx="326" cy="190" r="9"/></svg>
       <div class="night-text" style="top:84px"><div class="big words" style="font-size:22px">Ready for tonight</div>Your first report appears after your Mac sleeps for an hour</div></div>`;
     if (put('nights', list.map(nightSlide).join('') || empty)) {
       night = Math.max(0, list.length - 1);
       $('nights').scrollLeft = night * 360;
     }
-    const most = Math.max(4, ...list.map(s => s.drain ?? 0));
+    // Battery used, or number of wakes on a Mac without a battery
+    const size = s => state.battery ? s.drain : s.wakes ? s.wakes.times.length : null;
+    const most = Math.max(4, ...list.map(s => size(s) || 0));
     put('strip', list.length < 2 ? '' : list.map((s, i) => {
-      const what = s.drain === null ? 'not measured' : `${s.drain}% used`;
+      const n = size(s), what = n === null ? 'not measured' : state.battery ? `${n}% used` : plural(n, 'wake');
       return `<button data-night="${i}" data-key="n${i}" aria-label="${esc(title(s))}, ${what}" title="${esc(title(s))}: ${what}">
-        <i class="${s.drain === null ? 'none' : ''}" style="--c:${SIDE[s.radios]};height:${s.drain === null ? 6 : 4 + 28 * s.drain / most}px"></i>${day(dayOf(s), { weekday: 'narrow' })}</button>`;
+        <i class="${n === null ? 'none' : ''}" style="--c:${SIDE[s.radios]};height:${n === null ? 6 : 4 + 28 * n / most}px"></i>${day(dayOf(s), { weekday: 'narrow' })}</button>`;
     }).join(''));
     selectNight(night);
   }
 
   function selectNight(i) {
     night = i;
-    [...$('nights').children].forEach((el, n) => { el.classList.toggle('active', n === i || !state.nights.length); el.inert = n !== i && state.nights.length > 0; });
+    [...$('nights').children].forEach((el, n) => {
+      const on = n === i || !state.nights.length, was = el.classList.contains('active');
+      el.classList.toggle('active', on);
+      el.setAttribute('aria-hidden', !on);
+      if (on && !was) moveMoon(el);
+    });
     [...$('strip').children].forEach((el, n) => el.setAttribute('aria-current', n === i));
     renderDetail();
   }
+
+  // Draws the arc from lid close to lid open, with the moon leading the line
+  function moveMoon(el) {
+    const moon = el.querySelector('.moon'), trail = el.querySelector('.trail');
+    if (!trail) return;
+    cancelAnimationFrame(moonFrame);
+    const total = trail.getTotalLength();
+    animate(1300, t => {
+      const at = trail.getPointAtLength(total * t);
+      moon.setAttribute('cx', at.x); moon.setAttribute('cy', at.y);
+      trail.style.strokeDashoffset = 1 - t;
+    }, id => { moonFrame = id; });
+  }
+
   function goToNight(i) {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    $('nights').scrollTo({ left: Math.max(0, Math.min(state.nights.length - 1, i)) * 360, behavior: calm ? 'auto' : 'smooth' });
+    const box = $('nights'), to = Math.max(0, Math.min(state.nights.length - 1, i)) * 360;
+    if ('scrollBehavior' in box.style) return box.scrollTo({ left: to, behavior: calm() ? 'auto' : 'smooth' });
+    // Older WebKit can't scroll smoothly by itself, and snapping fights a manual scroll
+    const from = box.scrollLeft;
+    cancelAnimationFrame(slideFrame);
+    box.style.scrollSnapType = 'none';
+    animate(480, t => { box.scrollLeft = from + (to - from) * t; if (t === 1) box.style.scrollSnapType = ''; }, id => { slideFrame = id; });
   }
 
   const bar = (label, value, share, color) => `<div class="bar"><p><span>${esc(label)}</span><b>${esc(value)}</b></p>
@@ -232,7 +274,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
     const s = state.nights[night];
     if (!s) return put('detail', '');
     const radios = { off: 'Wi-Fi and Bluetooth were off.', on: 'Wi-Fi and Bluetooth stayed on.', mixed: 'At least one radio stayed on, or couldn’t be checked.' }[s.radios];
-    const w = s.wakes, n = w?.times.length;
+    const w = s.wakes, n = w ? w.times.length : 0;
     let wakes = '';
     if (!w) wakes = `<h2>What woke your Mac</h2><p class="soft" style="margin-top:4px">No wake details for this sleep yet.</p>`;
     else if (!n) wakes = '<h2>Nothing woke your Mac</h2><p class="soft" style="margin-top:4px">It slept straight through.</p>';
@@ -241,6 +283,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   }
 
   function renderCompare() {
+    if (!state.battery) return put('compare', '');
     const c = state.compare, running = state.settings.compare_nights;
     let body;
     if (c.ready) {
@@ -263,9 +306,9 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>';
 
   function renderDevices() {
-    if (!state.blueutil.installed) {
-      put('devices-body', `<h1>Bluetooth needs one more tool</h1><p class="soft" style="margin:5px 0 0">SleepWatch uses blueutil, a free command-line tool, to switch Bluetooth and reconnect devices. Wi-Fi works without it.</p>
-        <button class="button" data-do="install" data-key="install">${state.blueutil.brew ? 'Install blueutil' : 'Get Homebrew first'}</button>
+    if (!state.bluetooth_ready) {
+      put('devices-body', `<h1>Bluetooth isn’t available</h1><p class="soft" style="margin:5px 0 0">SleepWatch couldn’t reach this Mac’s Bluetooth. If the Mac has it, installing blueutil, a free command-line tool, may help. Wi-Fi works either way.</p>
+        <button class="button" data-do="install" data-key="install">${state.brew ? 'Install blueutil' : 'Get Homebrew first'}</button>
         <button class="button" data-do="refresh" data-key="check">Check again</button>`);
       return;
     }
@@ -290,10 +333,10 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   ];
   function renderSettings() {
     const u = state.update;
-    const update = { available: `Get version ${esc(u.version)}`, checking: 'Checking…', current: 'You’re up to date', failed: 'Couldn’t check. Try again' }[u.status] ?? 'Check for updates';
+    const update = { available: `Get version ${esc(u.version)}`, checking: 'Checking…', current: 'You’re up to date', failed: 'Couldn’t check. Try again' }[u.status] || 'Check for updates';
     const now = v => v === null ? 'unknown' : v ? 'on' : 'off';
     put('settings-body', `<h1>Settings</h1><p class="soft">Wi-Fi is ${now(state.radios.wifi)}, Bluetooth is ${now(state.radios.bluetooth)}</p>` +
-      SWITCHES.map(([name, rows], i) => `<section${i ? '' : ' style="margin-top:16px"'}><h2>${name}</h2><div class="list">${rows.map(([key, label, note]) =>
+      SWITCHES.map(([name, rows], i) => `<section${i ? '' : ' style="margin-top:16px"'}><h2>${name}</h2><div class="list">${rows.filter(([key]) => key !== 'compare_nights' || state.battery).map(([key, label, note]) =>
         `<button class="row" role="switch" data-set="${key}" data-key="${key}"><span>${label}${key === 'login' && state.login === 'approval' ? '<small>Allow SleepWatch in Login Items</small>' : note ? `<small>${note}</small>` : ''}</span><span class="switch"></span></button>`).join('')}
         ${name === 'App' ? `<button class="row" data-do="hide" data-key="hide"><span>Hide menu bar icon<small>Open SleepWatch again to bring it back</small></span><span class="action">Hide</span></button>
         <button class="row" data-do="update" data-key="update"><span>Version ${esc(state.version)}</span><span class="action">${update}</span></button>
@@ -306,7 +349,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
     $('track').style.transform = `translateX(${-360 * i}px)`;
     document.querySelector('#tabs .pill').style.transform = `translateX(${100 * i}%)`;
     document.querySelectorAll('#tabs button').forEach((b, n) => { b.setAttribute('aria-selected', n === i); b.tabIndex = n === i ? 0 : -1; });
-    [...$('track').children].forEach((v, n) => { v.inert = n !== i; });
+    [...$('track').children].forEach((v, n) => { v.classList.toggle('on', n === i); });
   }
 
   function render() { renderNights(); renderCompare(); renderDevices(); renderSettings(); }
@@ -334,7 +377,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
   });
   $('nights').addEventListener('scroll', () => {
     const i = Math.round($('nights').scrollLeft / 360);
-    if (state?.nights.length && i !== night) selectNight(i);
+    if (state && state.nights.length && i !== night) selectNight(i);
   });
 
   window.SleepWatch = {
@@ -344,7 +387,7 @@ section + section, #detail:not(:empty) + section { margin-top: 24px; }
       const el = $('nights').children[night];
       if (!el) return;
       el.classList.remove('active');
-      setTimeout(() => el.classList.add('active'), 40);
+      setTimeout(() => selectNight(night), 40);
     },
     toast(text) {
       $('toast').textContent = text; $('toast').classList.add('show');
